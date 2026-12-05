@@ -1,0 +1,62 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets & local overrides
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Audio data & large binaries (SPEC §3: data/ git 제외, split.json 및 .gitkeep만 예외)
+data/*
+!data/.gitkeep
+!data/split.json
+!data/raw/
+!data/synth/
+!data/annotations/
+data/raw/*
+!data/raw/.gitkeep
+data/synth/*
+!data/synth/.gitkeep
+data/annotations/*
+!data/annotations/.gitkeep
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.aac
+
+# Web (Vite + React + TS)
+web/node_modules/
+web/dist/
+web/.vite/
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local-only documents & AI agent tooling (kept locally, excluded from remote repo)
+*.pdf
+.agents/
+.claude/
+AGENTS.md
+CLAUDE.md
+**/AGENTS.md
+scripts/hooks/
+docs/workflow.md
+docs/handoff.md
+docs/review_queue.md
+docs/reviews/
+

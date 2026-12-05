@@ -1,0 +1,5 @@
+{
+  "description": "SPEC §12 dataset split — keep tuning and evaluation files strictly disjoint.",
+  "tuning": [],
+  "evaluation": []
+}
