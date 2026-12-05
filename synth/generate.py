@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -412,3 +413,40 @@ def save_synth_pair(
     payload = truth.to_dict() if isinstance(truth, SynthTruth) else truth
     truth_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     return ref_path, perf_path, truth_path
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Generate deterministic BandSync AI synthetic demo WAV pair (ref + perf)."
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=Path("data/synth"),
+        help="Output directory for generated WAV and truth JSON (default: data/synth)",
+    )
+    parser.add_argument(
+        "--prefix",
+        default="demo",
+        help="Filename prefix (default: demo -> demo_ref.wav, demo_perf.wav, demo_truth.json)",
+    )
+    args = parser.parse_args(argv)
+
+    # 16 bars @ 120 BPM: bars 1-8 steady (r=1.00) with ±55-60ms shifts in bars 4-6 ('timing' flag),
+    # bars 9-16 slowed (r=1.08, -7.4% -> 'tempo' flag)
+    hit_shifts = {13: 58.0, 15: -56.0, 17: 60.0, 19: -55.0, 21: 57.0, 23: -58.0}
+    y_ref, y_perf, truth = generate_type_a(
+        bpm=120.0,
+        n_bars=16,
+        subdivision=1,
+        section_rates=[(1, 8, 1.00), (9, 16, 1.08)],
+        hit_shifts_ms=hit_shifts,
+        seed=2026,
+    )
+    ref_p, perf_p, truth_p = save_synth_pair(args.out_dir, y_ref, y_perf, truth, prefix=args.prefix)
+    print(f"Generated synthetic demo dataset:\n  - {ref_p}\n  - {perf_p}\n  - {truth_p}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())
