@@ -1,0 +1,8 @@
+case_id,synth_type,condition,expected_tempo_dev_pct,measured_tempo_dev_pct,tempo_err_pctp,mae_ms,rmse_ms,sd_ms,coverage,extra_metric,gate_pass
+T1_identical,A,ref vs ref (r=1.00),0.0,-0.0,0.0,0.0,0.0,0.0,1.0,baseline_identity,True
+T2A_global_tempo,A,global r=1.05 (-4.76%),-4.762,-4.758,0.004,3.923,5.15,5.089,1.0,n_matched=128/128,True
+T2B_time_stretch,B,time_stretch rate=1/1.05 (-4.76%),-4.762,-4.766,0.004,6.712,9.363,9.352,1.0,n_matched=64/64,True
+T3_section_tempo,A,bars 1-8 r=1.00 / bars 9-16 r=1.10,-4.762,-4.753,0.132,1.973,5.034,4.899,1.0,S1=0.0%/S2=-9.09%; max_win_err=0.132%p,True
+T4_hit_shifts,A,10 shifted hits (±40ms),0.0,0.013,0.013,6.349,16.062,16.062,1.0,shifted_mae=0.63ms; shifted_max_err=0.63ms; unshifted_max=0.00ms,True
+T5_boundary_odd,A,r=1.05 pad=odd,-4.762,-4.758,0.004,3.832,5.086,5.037,1.0,edge_2bar_mae=5.35ms,True
+T5_boundary_reflect,A,r=1.05 pad=reflect,-4.762,-4.758,0.004,10.181,22.887,22.887,1.0,edge_2bar_mae=30.75ms,False

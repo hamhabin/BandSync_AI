@@ -1,0 +1,14 @@
+bar_start,bar_end,ref_center_sec,zone,expected_tempo_dev_pct,measured_tempo_dev_pct,abs_err_pctp
+1,4,4.551,section_1,0.0,0.0,0.0
+2,5,6.548,section_1,0.0,-0.0,0.0
+3,6,8.557,section_1,0.0,0.0,0.0
+4,7,10.553,section_1,0.0,0.0,0.0
+5,8,12.55,section_1,0.0,-0.132,0.132
+6,9,14.547,boundary_transition,,-2.241,
+7,10,16.556,boundary_transition,,-5.638,
+8,11,18.553,boundary_transition,,-8.326,
+9,12,20.55,section_2,-9.091,-9.027,0.063
+10,13,22.547,section_2,-9.091,-9.01,0.081
+11,14,24.555,section_2,-9.091,-9.081,0.01
+12,15,26.552,section_2,-9.091,-9.116,0.025
+13,16,28.201,section_2,-9.091,-9.035,0.056

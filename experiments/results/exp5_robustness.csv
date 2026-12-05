@@ -1,0 +1,9 @@
+case_id,label,mode,mae_ms,rmse_ms,sd_ms,coverage,tempo_dev_pct,mae_diff_ms,tempo_diff_pctp,gate_pass
+clean_baseline,Clean Baseline (r=1.05),standard,3.379,4.793,4.788,1.0,-4.758,0.0,0.0,True
+gain_minus12db,Gain -12 dB,standard,3.379,4.793,4.788,1.0,-4.758,0.0,0.0,True
+noise_snr30db,White Noise (SNR 30 dB),standard,3.311,4.744,4.739,1.0,-4.777,0.068,0.019,True
+leading_silence_2s,Leading Silence (2.0 s),standard,3.333,4.724,4.719,1.0,-4.757,0.045,0.001,True
+stick_countin_4,"Stick Count-In (4 beats, subseq)",subseq,2.674,4.24,4.213,0.9922,-4.763,0.705,0.005,True
+t6_silence_countin_subseq,T6: 2s Silence + Count-In (subseq),subseq,2.697,4.279,4.254,0.9922,-4.753,0.682,0.005,True
+t6_silence_countin_manual,T6: 2s Silence + Count-In (perf_start),perf_start,3.447,4.935,4.927,1.0,-4.762,0.068,0.004,True
+combined_all_stress,Combined All (-12dB+Noise+2s+CI),subseq,2.628,4.177,4.149,0.9922,-4.759,0.75,0.001,True
