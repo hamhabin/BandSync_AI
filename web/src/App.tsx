@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SectionList } from "./components/SectionList";
+import { SummaryCards } from "./components/SummaryCards";
+import { TempoChart } from "./components/TempoChart";
+import { TimingChart } from "./components/TimingChart";
+import { UploadPanel, type AppMode } from "./components/UploadPanel";
+import {
+  formatSec,
+  getPaddedZoomRange,
+  getSectionTimeRange,
+  getTimelineBounds,
+  sectionKey,
+} from "./lib/analysis";
+import { analyzeAudio, loadDemoFixture } from "./lib/api";
+import type {
+  AnalyzeRequestPayload,
+  AnalyzeResult,
+  SectionMetrics,
+} from "./types/analyze";
+
+export function App() {
+  const [mode, setMode] = useState<AppMode>("demo");
+  const [demoResult] = useState<AnalyzeResult>(() => loadDemoFixture());
+  const [apiResult, setApiResult] = useState<AnalyzeResult | null>(null);
+  const [selectedSection, setSelectedSection] = useState<SectionMetrics | null>(
+    null
+  );
+  const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const showingApiResult = mode === "upload" && apiResult !== null;
+  const result = showingApiResult ? apiResult : demoResult;
+  const fullBounds = useMemo(() => getTimelineBounds(result), [result]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [isLoading]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const handleResetZoom = useCallback(() => {
+    setSelectedSection(null);
+    setZoomRange(null);
+  }, []);
+
+  const handleModeChange = useCallback((nextMode: AppMode) => {
+    setMode(nextMode);
+    setErrorMessage(null);
+    setSelectedSection(null);
+    setZoomRange(null);
+  }, []);
+
+  const handleLoadDemo = useCallback(() => {
+    setErrorMessage(null);
+    setSelectedSection(null);
+    setZoomRange(null);
+  }, []);
+
+  const handleSubmitAnalyze = useCallback(
+    async (payload: AnalyzeRequestPayload) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setIsLoading(true);
+      setErrorMessage(null);
+
+      try {
+        const nextResult = await analyzeAudio(
+          payload,
+          undefined,
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setApiResult(nextResult);
+          setMode("upload");
+          setSelectedSection(null);
+          setZoomRange(null);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "분석 중 알 수 없는 오류가 발생했습니다."
+        );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          setIsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleCancelAnalyze = useCallback(() => {
+    abortControllerRef.current?.abort();
+    setIsLoading(false);
+  }, []);
+
+  const handleSelectSection = useCallback(
+    (section: SectionMetrics) => {
+      if (
+        selectedSection &&
+        sectionKey(selectedSection) === sectionKey(section)
+      ) {
+        setSelectedSection(null);
+        setZoomRange(null);
+        return;
+      }
+
+      setSelectedSection(section);
+      const rawRange = getSectionTimeRange(section, result.bars, result);
+      if (rawRange) {
+        setZoomRange(getPaddedZoomRange(rawRange, fullBounds));
+      } else {
+        setZoomRange(null);
+      }
+    },
+    [selectedSection, result, fullBounds]
+  );
+
+  const handleChartXRangeChange = useCallback(
+    (nextRange: [number, number] | null) => {
+      setZoomRange(nextRange);
+      setSelectedSection(null);
+    },
+    []
+  );
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="brand-block">
+          <div className="brand-row">
+            <h1 className="brand-title">BandSync AI</h1>
+            <span
+              className={`pill ${showingApiResult ? "pill-ok" : "pill-info"}`}
+            >
+              {showingApiResult ? "내 합주 분석" : "샘플 예시"}
+            </span>
+          </div>
+          <p className="brand-subtitle">
+            기준 음원(원곡) 대비 합주 녹음의 속도 변화(템포)와 박자 흔들림(타이밍)을
+            나누어 보여주는 참고 대시보드
+          </p>
+        </div>
+
+        <div className="meta-strip" aria-label="현재 분석 파일 정보">
+          <div className="meta-item">
+            <span className="meta-k">기준 음원 (원곡)</span>
+            <span className="meta-v" title={result.meta.ref.filename}>
+              {result.meta.ref.filename}
+            </span>
+          </div>
+          <div className="meta-item">
+            <span className="meta-k">합주 녹음</span>
+            <span className="meta-v" title={result.meta.perf.filename}>
+              {result.meta.perf.filename}
+            </span>
+          </div>
+          <div className="meta-item">
+            <span className="meta-k">기준 BPM</span>
+            <span className="meta-v">{result.meta.bpm_ref.toFixed(1)} BPM</span>
+          </div>
+          <div className="meta-item">
+            <span className="meta-k">분석 구간 (원본 기준)</span>
+            <span className="meta-v">
+              {formatSec(result.meta.ref.range[0])} ~{" "}
+              {formatSec(result.meta.ref.range[1])}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="app-main">
+        <UploadPanel
+          mode={mode}
+          hasApiResult={apiResult !== null}
+          onModeChange={handleModeChange}
+          onLoadDemo={handleLoadDemo}
+          onSubmitAnalyze={handleSubmitAnalyze}
+          onCancelAnalyze={handleCancelAnalyze}
+          isLoading={isLoading}
+          elapsedSec={elapsedSec}
+          errorMessage={errorMessage}
+        />
+
+        <SummaryCards result={result} />
+
+        <div className="zoom-bar" role="status" aria-live="polite">
+          <div className="zoom-bar-info">
+            <span className="zoom-dot" data-active={zoomRange !== null} />
+            {selectedSection ? (
+              <span>
+                <strong>
+                  {selectedSection.bar_start}–{selectedSection.bar_end}마디
+                </strong>{" "}
+                선택됨 — 두 그래프가 동기 확대되었습니다
+                {zoomRange
+                  ? ` (${formatSec(zoomRange[0])} ~ ${formatSec(zoomRange[1])})`
+                  : ""}
+              </span>
+            ) : zoomRange ? (
+              <span>
+                사용자 지정 구간 동기 확대 중 ({formatSec(zoomRange[0])} ~{" "}
+                {formatSec(zoomRange[1])})
+              </span>
+            ) : (
+              <span>
+                전체 타임라인 표시 중 ({formatSec(fullBounds[0])} ~{" "}
+                {formatSec(fullBounds[1])}) — 그래프 가로 드래그 또는 문제 구간
+                클릭 시 두 그래프가 함께 확대됩니다 (더블클릭 시 초기화).
+              </span>
+            )}
+          </div>
+          {zoomRange !== null && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleResetZoom}
+            >
+              전체 구간 보기 (줌 초기화)
+            </button>
+          )}
+        </div>
+
+        <div className="workspace-grid">
+          <div className="charts-column">
+            <TempoChart
+              result={result}
+              xRange={zoomRange}
+              selectedSection={selectedSection}
+              onXRangeChange={handleChartXRangeChange}
+            />
+            <TimingChart
+              result={result}
+              xRange={zoomRange}
+              selectedSection={selectedSection}
+              onXRangeChange={handleChartXRangeChange}
+            />
+          </div>
+
+          <aside className="sections-column">
+            <SectionList
+              result={result}
+              selectedSection={selectedSection}
+              onSelectSection={handleSelectSection}
+            />
+          </aside>
+        </div>
+      </main>
+
+      <footer className="app-footer">
+        <span>
+          BandSync AI v{result.meta.version} · 측정값은 악기별 분리가 아닌 전체
+          믹스의 기준 음원(원곡) 대비 참고 지표입니다.
+        </span>
+      </footer>
+    </div>
+  );
+}
+export default App;
