@@ -1,0 +1,228 @@
+import { useId } from "react";
+
+interface VinylDiscProps {
+  className?: string;
+  labelSubtitle?: string;
+  ariaHidden?: boolean;
+  /** Keep studio light sheen stationary while grooves & label spin underneath */
+  spinGrooves?: boolean;
+}
+
+/**
+ * Photorealistic Monochrome glossy LP vinyl record with anisotropic conic sheen,
+ * ultra-fine micro-grooves, specular bevel rim, and white editorial center label.
+ * Built with pure layered CSS + crisp SVG (zero WebGL/Three.js overhead).
+ */
+export function VinylDisc({
+  className,
+  labelSubtitle = "TEMPO & TIMING",
+  ariaHidden = true,
+  spinGrooves = false,
+}: VinylDiscProps) {
+  const uid = useId().replace(/:/g, "");
+  const arcPathId = `vinyl-arc-${uid}`;
+
+  return (
+    <div
+      className={`vinyl-disc-root ${spinGrooves ? "is-spinning" : ""} ${className ?? ""}`}
+      aria-hidden={ariaHidden}
+    >
+      {/* Layer 1: Rotating vinyl body with ultra-dense micro-grooves & track bands */}
+      <div className="vinyl-grooves-layer" />
+
+      {/* Layer 2: Stationary anisotropic metallic studio reflection (matches glossy LP physics) */}
+      <div className="vinyl-sheen-layer" />
+
+      {/* Layer 3: Crisp specular bevel rim & gleaming track-divider highlight rings */}
+      <svg
+        viewBox="0 0 500 500"
+        className="vinyl-rim-svg"
+        focusable="false"
+        aria-hidden="true"
+      >
+        {/* Outer razor-sharp metallic rim */}
+        <circle
+          cx="250"
+          cy="250"
+          r="247"
+          fill="none"
+          stroke="#050506"
+          strokeWidth="4"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="244.5"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="1.25"
+          strokeOpacity="0.65"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="241"
+          fill="none"
+          stroke="#000000"
+          strokeWidth="2.5"
+          strokeOpacity="0.9"
+        />
+
+        {/* Glossy track divider grooves catching light (like physical LP track gaps) */}
+        <circle
+          cx="250"
+          cy="250"
+          r="204"
+          fill="none"
+          stroke="#040405"
+          strokeWidth="2.4"
+          strokeOpacity="0.88"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="202.4"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="0.7"
+          strokeOpacity="0.32"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="158"
+          fill="none"
+          stroke="#040405"
+          strokeWidth="2.4"
+          strokeOpacity="0.88"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="156.5"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="0.75"
+          strokeOpacity="0.35"
+        />
+
+        {/* Deep obsidian run-out deadwax zone around center label */}
+        <circle
+          cx="250"
+          cy="250"
+          r="112"
+          fill="#060607"
+          fillOpacity="0.82"
+          stroke="#18181b"
+          strokeWidth="1.4"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="109.5"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="0.65"
+          strokeOpacity="0.28"
+        />
+        <circle
+          cx="250"
+          cy="250"
+          r="94"
+          fill="#040405"
+          stroke="#27272a"
+          strokeWidth="1"
+        />
+      </svg>
+
+      {/* Layer 4: Rotating crisp white Monochrome center label */}
+      <svg
+        viewBox="0 0 500 500"
+        className="vinyl-label-svg"
+        focusable="false"
+        aria-hidden="true"
+      >
+        <defs>
+          <path
+            id={arcPathId}
+            d="M 250,322 A 72,72 0 1,1 250,178"
+            fill="none"
+          />
+        </defs>
+
+        <circle cx="250" cy="250" r="88" fill="#ffffff" />
+        <circle
+          cx="250"
+          cy="250"
+          r="81"
+          fill="none"
+          stroke="#141416"
+          strokeWidth="1"
+          strokeOpacity="0.72"
+        />
+
+        <text
+          fill="#3f3f46"
+          fontSize="6.6"
+          letterSpacing="2.2"
+          fontWeight="500"
+        >
+          <textPath href={`#${arcPathId}`} startOffset="12%">
+            BANDSYNC AI · REHEARSAL LAB · 2026
+          </textPath>
+        </text>
+
+        <g transform="translate(274, 224) rotate(-8)">
+          <text
+            x="14"
+            y="26"
+            textAnchor="middle"
+            fill="#0b0b0d"
+            fontFamily="'LevelUp', 'BusanDandiGothic', sans-serif"
+            fontSize="31"
+            fontWeight="700"
+            fontStyle="italic"
+            letterSpacing="-0.5"
+          >
+            B
+          </text>
+          <rect x="0" y="31" width="28" height="3.6" fill="#0b0b0d" />
+          <text
+            x="14"
+            y="43"
+            textAnchor="middle"
+            fill="#18181b"
+            fontFamily="'LevelUp', 'BusanDandiGothic', sans-serif"
+            fontSize="5.4"
+            fontWeight="700"
+            letterSpacing="1.2"
+          >
+            BANDSYNC
+          </text>
+          <text
+            x="14"
+            y="50"
+            textAnchor="middle"
+            fill="#71717a"
+            fontSize="4.1"
+            fontWeight="500"
+            letterSpacing="0.8"
+          >
+            {labelSubtitle}
+          </text>
+        </g>
+
+        {/* Center spindle hole */}
+        <circle cx="250" cy="250" r="7.5" fill="#0b0b0d" />
+        <circle
+          cx="250"
+          cy="250"
+          r="9.2"
+          fill="none"
+          stroke="#d4d4d8"
+          strokeWidth="0.9"
+        />
+      </svg>
+    </div>
+  );
+}

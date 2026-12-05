@@ -36,8 +36,8 @@ export function TempoChart({
     const x = result.tempo.map((tp) => tp.ref_center_sec);
     const y = result.tempo.map((tp) => tp.tempo_dev_pct);
     const markerColors = result.tempo.map((tp) => {
-      if (tp.tempo_dev_pct === null) return "#94a3b8";
-      return Math.abs(tp.tempo_dev_pct) > flagTempoPct ? "#d97706" : "#2563eb";
+      if (tp.tempo_dev_pct === null) return "#a1a1aa";
+      return Math.abs(tp.tempo_dev_pct) > flagTempoPct ? "#c2410c" : "#18181b";
     });
     const customdata = result.tempo.map((tp) => {
       const dir = getTempoDirectionWord(tp.tempo_dev_pct);
@@ -64,8 +64,8 @@ export function TempoChart({
         y,
         connectgaps: false,
         line: {
-          color: "#2563eb",
-          width: 2.5,
+          color: "#18181b",
+          width: 2.4,
         },
         marker: {
           size: 8,
@@ -127,8 +127,8 @@ export function TempoChart({
           y0: 0,
           y1: 1,
           layer: "below",
-          fillcolor: "rgba(37, 99, 235, 0.15)",
-          line: { color: "rgba(37, 99, 235, 0.8)", width: 1.5 },
+          fillcolor: "rgba(24, 24, 27, 0.08)",
+          line: { color: "rgba(24, 24, 27, 0.78)", width: 1.5 },
         });
       }
     }
@@ -242,8 +242,8 @@ export function TempoChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "top",
-        font: { size: 10, color: "#1d4ed8" },
-        bgcolor: "rgba(255, 255, 255, 0.85)",
+        font: { size: 10, color: "#18181b" },
+        bgcolor: "rgba(255, 255, 255, 0.88)",
       },
       {
         xref: "paper",
@@ -264,7 +264,11 @@ export function TempoChart({
       margin: { t: 28, r: 24, b: 48, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: "#ffffff",
-      font: { family: "inherit", size: 12, color: "#1e293b" },
+      font: {
+        family: "'BusanDandiGothic', -apple-system, sans-serif",
+        size: 12,
+        color: "#18181b",
+      },
       showlegend: false,
       hovermode: "closest",
       xaxis: {
@@ -274,12 +278,12 @@ export function TempoChart({
               ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
               : "기준 음원 시각 (초)",
         },
-        gridcolor: "#e2e8f0",
+        gridcolor: "#ece4e3",
         zeroline: false,
       },
       yaxis: {
         title: { text: "템포 차이 (%)" },
-        gridcolor: "#e2e8f0",
+        gridcolor: "#ece4e3",
         zeroline: false,
         range: [-maxAbsY, maxAbsY],
       },
@@ -302,7 +306,7 @@ export function TempoChart({
         </div>
         <div className="chart-legend-inline">
           <span className="legend-item">
-            <span className="swatch swatch-blue" /> 기준 범위 내
+            <span className="swatch swatch-ink" /> 기준 범위 내
           </span>
           <span className="legend-item">
             <span className="swatch swatch-amber" /> ±{flagTempoPct}% 초과

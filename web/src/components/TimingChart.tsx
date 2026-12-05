@@ -53,7 +53,7 @@ export function TimingChart({
         marker: {
           size: 8,
           color: result.events.map((e) =>
-            Math.abs(e.delta_ms) > flagDeltaMs ? "#dc2626" : "#0f766e"
+            Math.abs(e.delta_ms) > flagDeltaMs ? "#dc2626" : "#18181b"
           ),
           line: { color: "#ffffff", width: 1 },
         },
@@ -204,8 +204,8 @@ export function TimingChart({
           y0: 0,
           y1: 1,
           layer: "below",
-          fillcolor: "rgba(37, 99, 235, 0.16)",
-          line: { color: "rgba(37, 99, 235, 0.85)", width: 1.5 },
+          fillcolor: "rgba(24, 24, 27, 0.08)",
+          line: { color: "rgba(24, 24, 27, 0.8)", width: 1.5 },
         });
       }
     }
@@ -323,8 +323,8 @@ export function TimingChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "bottom",
-        font: { size: 10, color: "#0f766e" },
-        bgcolor: "rgba(255, 255, 255, 0.85)",
+        font: { size: 10, color: "#18181b" },
+        bgcolor: "rgba(255, 255, 255, 0.88)",
       }
     );
 
@@ -333,7 +333,11 @@ export function TimingChart({
       margin: { t: 44, r: 24, b: 48, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: "#ffffff",
-      font: { family: "inherit", size: 12, color: "#1e293b" },
+      font: {
+        family: "'BusanDandiGothic', -apple-system, sans-serif",
+        size: 12,
+        color: "#18181b",
+      },
       legend: {
         orientation: "h",
         x: 0,
@@ -348,12 +352,12 @@ export function TimingChart({
               ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
               : "기준 음원 시각 (초)",
         },
-        gridcolor: "#e2e8f0",
+        gridcolor: "#ece4e3",
         zeroline: false,
       },
       yaxis: {
         title: { text: "박자 어긋남 δ (ms)" },
-        gridcolor: "#e2e8f0",
+        gridcolor: "#ece4e3",
         zeroline: false,
         range: [-maxAbsDelta, maxAbsDelta],
       },
@@ -377,7 +381,7 @@ export function TimingChart({
         </div>
         <div className="chart-legend-inline">
           <span className="legend-item">
-            <span className="swatch swatch-teal" /> 기준 범위 내
+            <span className="swatch swatch-ink" /> 기준 범위 내
           </span>
           <span className="legend-item">
             <span className="swatch swatch-red" /> ±{flagDeltaMs}ms 초과
