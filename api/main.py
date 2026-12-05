@@ -17,6 +17,12 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
+from api.feedback import (
+    FeedbackConfigError,
+    FeedbackResponse,
+    FeedbackUpstreamError,
+    generate_feedback,
+)
 from engine.config import DEFAULT_CONFIG
 from engine.io import AudioLoadError
 from engine.pipeline import analyze
@@ -162,3 +168,14 @@ def analyze_audio(
                 upload.file.close()
             except Exception:
                 pass
+
+
+@app.post("/feedback", response_model=FeedbackResponse)
+def feedback_from_analysis(analysis: AnalyzeResult) -> FeedbackResponse:
+    """Generate SPEC §9 Korean coaching feedback from /analyze JSON (P1-1)."""
+    try:
+        return generate_feedback(analysis)
+    except FeedbackConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except FeedbackUpstreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
