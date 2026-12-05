@@ -1,81 +1,237 @@
-# BandSync AI
+<div align="center">
 
-기준 음원(reference)과 밴드 합주 녹음(performance)을 비교해 **구간별 템포 변화(Tempo Deviation %)**와 **템포 흐름을 제거한 순수 타이밍 편차(δ, ms)**를 분리 계산하고, 웹 대시보드에서 시각화하는 오디오 분석 엔진 및 대시보드입니다.
+<!-- Album Cover Style Header -->
+<br />
+
+# 🎸 BandSync AI
+
+### *"느려진 걸까, 어긋난 걸까 — 합주실의 감(感)을 스튜디오의 숫자로 기록하다."*
+
+기준 음원(Reference)과 밴드 합주 녹음(Performance)을 비교해  
+**구간별 템포 흐름(Tempo Deviation %)**과 **순수 타이밍 편차(δ, ms)**를 분리해 시각화하는 오디오 분석 엔진 & 대시보드
+
+<br />
+
+![Python](https://img.shields.io/badge/Python-3.11+-18181B?style=for-the-badge&logo=python&logoColor=F59E0B)
+![Audio DSP](https://img.shields.io/badge/Audio_DSP-librosa-E11D48?style=for-the-badge&labelColor=18181B)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-18181B?style=for-the-badge&logo=fastapi&logoColor=E11D48)
+![React 19](https://img.shields.io/badge/React_19-TypeScript-18181B?style=for-the-badge&logo=react&logoColor=F59E0B)
+![Plotly.js](https://img.shields.io/badge/Plotly.js-3.0-18181B?style=for-the-badge&logo=plotly&logoColor=E11D48)
+![uv](https://img.shields.io/badge/Env-uv-F59E0B?style=for-the-badge&labelColor=18181B)
+
+<br />
+
+<!-- Demo / Screenshot Slot -->
+> 🎧 **Dashboard Preview**  
+> `[작성 필요: 대시보드 실제 실행 스크린샷 또는 시연 GIF 삽입 (예: docs/assets/demo.png)]`
+
+</div>
 
 ---
 
-## 주요 기능
+## 💿 Liner Notes — About & Concept
 
-- **순수 Python DSP 분석 엔진 (`engine/`)**:
-  - 전처리(리샘플 22050Hz, 모노, 피크 정규화, 무음 제거, 분석 구간 지정)
-  - 특징 추출(`onset_detect` 128 hop, `chroma_cqt` + `onset_strength` 1024 hop, `beat_track` 마디 경계)
-  - Cosine DTW 대략 정렬(`subseq=True` 카운트인 자동 탐색 지원) → ±70ms 탐욕 1:1 Onset 매칭 + LIS 단조성 보정
-  - 4마디 창 선형회귀 템포 비율 `r` / `tempo_dev_pct`, 이동 중앙값 `trend`(`odd` 경계 반사) 및 `delta_ms`
-  - 전체·구간별 MAE, RMSE, SD, Coverage 및 문제 구간 플래그(`timing`, `tempo`, `low_coverage`)
-- **합성 정답 데이터 생성기 (`synth/`)**: 외부 WAV 없이 결정론적 타격음(타입 A), `time_stretch`(타입 B), 공통 교란 생성
-- **FastAPI 백엔드 (`api/`)**: `GET /health`, `POST /analyze` (CORS, 임시파일 자동 정리, 400 검증)
-- **웹 대시보드 (`web/`)**: Vite + React + TypeScript + Plotly.js (요약 카드, 템포 그래프, 타이밍 편차 산점도, 문제 구간 클릭 시 양 차트 동기 확대)
+> *"2절 후렴에서 좀 처진 것 같은데?" — "아니, 전체 템포가 살짝 느려진 거지 박자는 맞았어."*  
+> 합주가 끝난 뒤 연습실 녹음 파일을 돌려 들을 때, 밴드라면 누구나 한 번쯤 겪는 대화입니다.
+
+단순히 기준 음원과 합주 녹음의 시간 차이(`dt = t_perf - t_ref`)만 계산하면 **곡 전체가 조금 느려진 현상(템포 드리프트)**과 **특정 마디에서 박자가 흔들린 현상(타이밍 편차)**이 한데 뒤섞여 원인을 구분하기 어렵습니다.
+
+**BandSync AI**는 스테레오 합주 녹음 **전체 믹스**를 기준 음원과 정밀 정렬한 뒤, 두 요소를 수학적으로 분리합니다.
+
+- **대상 사용자**: 합주 녹음을 객관적으로 점검하고 싶은 **인디·아마추어 밴드 합주 팀, 밴드 마스터, 세션 연주자**
+- **해석 원칙**: 연주 실력을 점수화하거나 악기별 잘못을 단정하지 않고, **기준 음원 대비 밴드 전체의 참고 지표**를 투명하게 제공합니다.
+
+### 🎛️ Signal Flow & Architecture
+
+```mermaid
+flowchart LR
+    subgraph Input["Audio Input (WAV / MP3)"]
+        R["Reference Track"]
+        P["Band Mix Recording"]
+    end
+
+    subgraph Engine["Pure Python DSP Engine (engine/)"]
+        PRE["1. Preprocess (22050Hz, Mono, Peak Norm, Trim / Range)"]
+        FEAT["2. Features (Onset 128 hop, Chroma + Strength 1024 hop, Beats)"]
+        DTW["3. Coarse Align (13xT Cosine DTW / Subseq Count-in)"]
+        MATCH["4. Precision Match (±70ms Greedy 1:1 + LIS Monotonic)"]
+        SEP["5. Separation (4-Bar OLS Tempo r + Odd Median Trend -> delta)"]
+        MET["6. Metrics & Flags (MAE, RMSE, SD, Coverage)"]
+        PRE --> FEAT --> DTW --> MATCH --> SEP --> MET
+    end
+
+    subgraph Serving["API & Dashboard"]
+        API["FastAPI (/health, /analyze)"]
+        WEB["React 19 + TypeScript + Plotly.js"]
+        API -->|"Validated JSON (AnalyzeResult)"| WEB
+    end
+
+    R --> PRE
+    P --> PRE
+    MET --> API
+```
 
 ---
 
-## 빠른 시작 (Quick Start)
+## 🎸 Setlist — Key Features
 
-### 1. 사전 요구사항
-- [uv](https://docs.astral.sh/uv/) (Python 3.11+ 자동 관리)
-- Node.js 20+ (`web/` 프론트엔드 실행용)
+1. **템포 흐름과 타이밍 편차의 완전한 분리**
+   - 4마디 슬라이딩 창 선형회귀(`t_perf = a + r · t_ref`)로 구간별 **Tempo Deviation `(1/r - 1) × 100 (%)`**을 계산합니다.
+   - 원시 시차 `dt(i)`에서 이동 중앙값 추세 `trend(i)`(`odd` 경계 반사 적용)를 제거해 순수 타이밍 편차 **`δ(i) = dt(i) - trend(i) (ms)`**만 뽑아냅니다.
+2. **2단계 정렬: DTW 대략 정렬 → ±70ms 정밀 1:1 Onset 매칭**
+   - 메모리 효율을 위해 `dtw_hop=1024`(≈46ms) 기반 `(13, T)` Chroma + Onset Strength 행렬로 Cosine DTW 대략 정렬을 수행합니다. (`use_subseq=true`로 스틱 카운트인·앞 무음 구간 자동 탐색 지원)
+   - `onset_hop=128`(≈5.8ms) 고해상도 Onset을 거리 오름차순 탐욕 1:1 매칭 후 최장 증가 부분수열(LIS)로 단조성을 보장합니다.
+3. **문제 구간 자동 마킹 & 신뢰도 경고**
+   - 전체 및 구간별 **MAE, RMSE, SD, Alignment Coverage**를 산출하고 기준 초과 구간에 플래그를 자동 부여합니다.
+   - `timing` (`MAE > 50ms`), `tempo` (`|Tempo Deviation| > 5%`), `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시).
+4. **스튜디오 콘솔 스타일 웹 대시보드 (`web/`)**
+   - 요약 카드, 템포 변화 라인 차트(`0%`, `±5%` 기준선), 타이밍 편차 `δ` 산점도(`±50ms` 기준선 및 문제 구간 배경 음영)를 한 화면에 제공합니다.
+   - 문제 구간 목록의 항목을 클릭하면 **템포 그래프와 타이밍 편차 그래프가 해당 마디 범위로 동기 확대(Zoom)**됩니다.
+5. **외부 음원 없이 재현 가능한 합성 검증 스위트 (`synth/`, `tests/`)**
+   - `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해 `SPEC.md` 11장 **T1~T9 검증 게이트(22개 테스트)**를 자동 검증합니다.
 
-### 2. Python 환경 설치
+<details>
+<summary>🎚️ <b>DSP 핵심 파라미터 & 검증 실측 결과 펼쳐보기 (T1~T9)</b></summary>
+
+<br />
+
+| 항목 | 설정 / 실측치 | 비고 |
+|---|---|---|
+| 샘플레이트 / Hop 분리 | `sr=22050`, `onset_hop=128` (≈5.8ms), `dtw_hop=1024` (≈46ms) | 정밀도와 DTW 메모리 예산 균형 |
+| 매칭 반경 / 창 크기 | `match_window_ms=70`, `tempo_win_bars=4`, `trend_win_bars=4` | 4/4 박자 기준, API 요청으로 일부 오버라이드 가능 |
+| 경계 패딩 (`trend_pad_mode`) | `"odd"` 기본값 (`"reflect"` 비교 옵션 유지) | T5(`r=1.05`) 경계 2마디 MAE: `odd=5.35ms` vs `reflect=30.75ms` |
+| 자동 검증 (`pytest`) | **T1~T9 전체 22/22 PASS** | T1 동일음원, T2~T3 템포, T4 ±40ms 타격, T5 경계, T6 카운트인, T7 교란, T8 16분음표 1:1 |
+| 3분 WAV API 응답 (T9) | **`7.37초`** (`tempo_dev=-4.76%`, `MAE=6.67ms`, `cov=1.000`) | 30초 목표 대비 약 4배 여유 (`lifespan` 워밍업 적용) |
+
+</details>
+
+---
+
+## 🎚️ Gear & Instruments — Tech Stack
+
+| Layer | Gear / Library | 선정 이유 |
+|---|---|---|
+| **Audio DSP Engine** | `Python 3.11+`, `librosa`, `NumPy`, `SciPy`, `Pandas`, `SoundFile` | CQT Chroma, 고해상도 Onset 검출, Cosine/Subsequence DTW, 수치 선형회귀를 순수 Python 모듈로 격리 구현 |
+| **Schema & Config** | `Pydantic v2` | 단일 파라미터 소스(`AnalysisConfig`, 비유한값·범위 즉시 검증) 및 엔진·API·프론트 공통 JSON 계약(`AnalyzeResult`) 보장 |
+| **Backend API** | `FastAPI`, `Uvicorn`, `python-multipart` | 동기 스레드풀 기반 CPU-bound 오디오 분석 처리, `TemporaryDirectory` 임시파일 자동 정리, OpenAPI 검증 |
+| **Frontend Dashboard** | `React 19`, `TypeScript 5.7`, `Vite 6.2`, `Plotly.js 3.0` | `ms`/`%` 단위 정밀 2D 그래프, 기준선·음영·양 차트 동기 확대(Zoom), `AnalyzeResult` 1:1 타입 안정성 |
+| **Tooling & QA** | `uv`, `pytest`, `httpx`, `Ruff`, `Matplotlib` | 크로스플랫폼 락파일(`uv.lock`) 기반 초고속 환경 재현, T1~T9 수치 회귀 테스트 및 코드 스타일 통일 |
+
+---
+
+## 🥁 Soundcheck — Getting Started
+
+### Prerequisites
+- **[uv](https://docs.astral.sh/uv/)** (Python 3.11+ 자동 다운로드 및 `.venv` 관리)
+- **Node.js 20+** (`web/` 대시보드 실행용)
+
+### 1. 클론 및 Python 환경 동기화
 ```bash
+git clone https://github.com/AnHyunJun-michael/BandSync_AI.git
+cd BandSync_AI
 uv sync
 ```
 
-### 3. 데모용 합성 WAV 데이터셋 생성 (1초 소요)
-오디오 바이너리는 저장소에 포함하지 않습니다. 아래 한 줄로 기준/합주 테스트 WAV 한 쌍(`data/synth/demo_ref.wav`, `demo_perf.wav`)을 즉시 생성할 수 있습니다.
+### 2. 데모용 합성 WAV 생성 (1초 소요)
+> 오디오 바이너리(`*.wav`, `*.mp3`)는 저장소 경량화를 위해 Git에 포함하지 않습니다.  
+> 아래 한 줄로 템포 저하(9~16마디)와 타이밍 이탈(4~6마디 ±55~60ms)이 포함된 데모 WAV 한 쌍을 즉시 생성할 수 있습니다.
+
 ```bash
 uv run python -m synth.generate
+# 생성 결과:
+#   data/synth/demo_ref.wav
+#   data/synth/demo_perf.wav
+#   data/synth/demo_truth.json
 ```
-*(실제 합주 녹음 파일은 팀 공유 드라이브 등에서 받아 `data/raw/`에 배치하세요.)*
+*(실제 합주 녹음 파일은 팀 공유 경로에서 받아 `data/raw/`에 배치하세요.)*
 
-### 4. 백엔드 & 프론트엔드 실행
+### 3. 백엔드 & 대시보드 실행
 ```bash
-# 터미널 1: FastAPI 서버 (http://localhost:8000)
+# Terminal 1 — FastAPI Backend (http://localhost:8000)
 uv run uvicorn api.main:app --reload --port 8000
 
-# 터미널 2: React 대시보드 (http://localhost:5173)
+# Terminal 2 — React Dashboard (http://localhost:5173)
 cd web
 npm install
 npm run dev
 ```
-브라우저에서 `http://localhost:5173`을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면 템포/타이밍 플래그와 구간 확대를 바로 확인할 수 있습니다.
+브라우저에서 **`http://localhost:5173`**을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면 템포/타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
 
-### 5. 단독 CLI & 자동 테스트
+### 4. 단독 CLI & 테스트 검증
 ```bash
-# 엔진 단독 CLI 실행
+# 분석 엔진 단독 CLI 실행 (서버 없이 JSON 출력)
 uv run python -m engine.pipeline data/synth/demo_ref.wav data/synth/demo_perf.wav
 
-# 빠른 검증 (T1~T8 + 계약/회귀 테스트)
+# 빠른 테스트 (T1~T8 + 계약·경계값 회귀 테스트)
 uv run pytest -m "not slow" -v
 
-# 전체 검증 (T9 3분 WAV API 성능 테스트 포함)
+# 전체 테스트 (T9 3분 WAV 30초 성능 테스트 포함)
 uv run pytest -v
 
-# 린트
+# 린트 & 프론트 타입체크
 uv run ruff check .
+cd web && npm run build
+```
+
+<details>
+<summary>📡 <b>API 엔드포인트 요약 펼쳐보기 (<code>api/main.py</code>)</b></summary>
+
+<br />
+
+| Method | Endpoint | 설명 |
+|---|---|---|
+| `GET` | `/health` | 서버 상태 확인 → `{"ok": true}` |
+| `POST` | `/analyze` | `multipart/form-data`: `reference`(file), `performance`(file), 선택 필드(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드) → `AnalyzeResult` JSON 반환 (빈 파일·디코딩 실패·비유한/잘못된 범위 및 파라미터 시 `HTTP 400` + 사유 메시지) |
+
+</details>
+
+---
+
+## 🎹 Backstage — Project Structure
+
+```text
+BandSync_AI/
+├── engine/                       # 순수 Python DSP 분석 엔진 (API/UI 완전 격리)
+│   ├── config.py                 # AnalysisConfig 단일 파라미터 소스 (SPEC §4)
+│   ├── schema.py                 # AnalyzeResult Pydantic 출력 계약 (SPEC §6)
+│   ├── io.py                     # 오디오 로드 및 빈/무음/손상 검증
+│   ├── preprocess.py             # 리샘플, 모노, 피크 정규화, trim, 분석 구간 절단
+│   ├── features.py               # onset_detect, onset_strength, chroma_cqt, beat_track, 마디 경계
+│   ├── align.py                  # (13, T) 특징 행렬, Cosine DTW / Subseq DTW, 단조 보간
+│   ├── match.py                  # ±70ms 탐욕 1:1 Onset 매칭 + O(N log N) LIS 단조성 필터
+│   ├── timing.py                 # 4마디 창 OLS 템포 비율 r, trend(odd/reflect), delta(ms)
+│   ├── metrics.py                # summary/sections MAE·RMSE·SD·Coverage 및 문제 구간 플래깅
+│   └── pipeline.py               # analyze() 엔트리포인트 및 단독 CLI
+├── synth/                        # 외부 WAV 없는 결정론적 합성 데이터 생성기
+│   ├── samples.py                # 프로시저럴 킥·스네어·하이햇·코드·카운트인 합성
+│   └── generate.py               # 타입 A·B, 공통 교란, truth.json 생성 및 CLI
+├── api/                          # FastAPI 백엔드 서버
+│   └── main.py                   # /health, /analyze, CORS, lifespan 워밍업, 임시파일 정리
+├── web/                          # Vite + React 19 + TypeScript + Plotly.js 대시보드
+│   └── src/
+│       ├── components/           # UploadPanel, SummaryCards, TempoChart, TimingChart, SectionList 등
+│       ├── lib/                  # api.ts, analysis.ts
+│       └── types/                # analyze.ts (engine/schema.py 1:1 매핑)
+├── tests/                        # pytest 자동 검증 스위트 (T1~T9 + 계약/엣지케이스)
+├── experiments/                  # 실험 스크립트 및 결과 아카이브 (SPEC §12)
+├── docs/
+│   ├── decisions.md              # SPEC 14장 미정 사항 실험 근거 및 확정 로그
+│   └── fixtures/
+│       └── sample_analyze.json   # 대시보드 데모·계약 검증용 샘플 JSON
+├── data/                         # 로컬 오디오 저장 경로 (git 제외, split.json만 추적)
+├── SPEC.md                       # 단일 구현 명세서
+├── pyproject.toml                # Python 3.11+ 의존성, pytest, ruff 설정
+└── uv.lock                       # 크로스플랫폼 의존성 락파일
 ```
 
 ---
 
-## 디렉터리 구조
+## 🎤 License & Credits
 
-```text
-engine/       순수 Python DSP 분석 엔진 (config, schema, io, preprocess, features, align, match, timing, metrics, pipeline)
-synth/        합성 정답 데이터 생성기 (samples, generate)
-api/          FastAPI 서버 (/health, /analyze)
-web/          Vite + React + TypeScript + Plotly.js 대시보드
-tests/        pytest 자동 검증 스위트 (T1~T9)
-experiments/  실험 스크립트 및 결과 아카이브
-docs/         결정 로그(decisions.md) 및 샘플 응답 픽스처(fixtures/sample_analyze.json)
-data/         로컬 오디오 데이터 (git 제외, split.json만 추적)
-```
+### License
+- `[작성 필요: 적용할 라이선스 명시 (예: MIT License) 및 루트 LICENSE 파일 추가]`
 
-상세 구현 명세는 [SPEC.md](./SPEC.md)를 참고하세요.
+### Band & Credits
+- **Team BandSync AI (3인 개발 팀)**: `[작성 필요: 팀원 이름 / 역할 / GitHub 프로필 링크]`
+- **Specification & Decision Log**: 구현 상세는 [SPEC.md](./SPEC.md)와 [docs/decisions.md](./docs/decisions.md)를 참고하세요.
+- **Contributing**: `[작성 필요: 이슈 제보·PR 기여 안내 또는 대회 제출 정보]`
