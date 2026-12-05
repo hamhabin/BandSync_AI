@@ -1,5 +1,9 @@
 import sampleFixture from "@fixtures/sample_analyze.json";
-import type { AnalyzeRequestPayload, AnalyzeResult } from "../types/analyze";
+import type {
+  AnalyzeRequestPayload,
+  AnalyzeResult,
+  FeedbackResponse,
+} from "../types/analyze";
 
 export const DEFAULT_API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "") ||
@@ -143,4 +147,58 @@ export async function analyzeAudio(
 
   const json: unknown = await response.json();
   return assertAnalyzeResult(json);
+}
+
+export async function requestFeedback(
+  result: AnalyzeResult,
+  baseUrl = DEFAULT_API_BASE_URL,
+  signal?: AbortSignal
+): Promise<FeedbackResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(result),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(
+      `백엔드 서버(${baseUrl}/feedback)에 연결할 수 없습니다. FastAPI 서버가 실행 중인지 확인하세요.`
+    );
+  }
+
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    const rawText = await response.text().catch(() => "");
+    if (rawText) {
+      try {
+        const errBody: unknown = JSON.parse(rawText);
+        if (isRecord(errBody) && typeof errBody.detail === "string") {
+          detail = errBody.detail;
+        } else {
+          detail = rawText;
+        }
+      } catch {
+        detail = rawText;
+      }
+    }
+    throw new Error(`피드백 생성 실패 (${response.status}): ${detail}`);
+  }
+
+  const json: unknown = await response.json();
+  if (
+    !isRecord(json) ||
+    typeof json.feedback !== "string" ||
+    typeof json.model !== "string" ||
+    typeof json.provider !== "string" ||
+    typeof json.flagged_sections_count !== "number" ||
+    typeof json.low_coverage_warning !== "boolean"
+  ) {
+    throw new Error("피드백 응답 형식이 올바르지 않습니다.");
+  }
+  return json as unknown as FeedbackResponse;
 }

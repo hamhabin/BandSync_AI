@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
 import { SectionList } from "./components/SectionList";
@@ -440,6 +441,8 @@ export function App() {
                 />
               </aside>
             </div>
+
+            <FeedbackPanel sessionId={activeSession.id} result={result} />
           </main>
 
           <footer className="app-footer">

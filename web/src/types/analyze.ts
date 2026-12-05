@@ -98,3 +98,12 @@ export interface AnalyzeRequestPayload {
   perf_end?: number;
   use_subseq: boolean;
 }
+
+/** Response payload for POST /feedback (SPEC.md Section 7 & 9, P1-1). */
+export interface FeedbackResponse {
+  feedback: string;
+  model: string;
+  provider: string;
+  flagged_sections_count: number;
+  low_coverage_warning: boolean;
+}
