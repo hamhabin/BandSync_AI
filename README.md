@@ -23,11 +23,10 @@
 
 <!-- Demo / Screenshot Slot -->
 <p align="center">
-  <img src="docs/assets/preview_dashboard.png" alt="BandSync AI Dashboard Preview" width="880" />
+  <img src="docs/assets/demo.gif" alt="BandSync AI Interactive Sync-Zoom Demo" width="880" />
 </p>
 <p align="center">
-  <img src="docs/assets/preview_hero.png" alt="BandSync AI Interactive Sync-Zoom Showcase" width="435" />
-  <img src="docs/assets/preview_bento.png" alt="BandSync AI Signal Architecture Bento" width="435" />
+  <img src="docs/assets/preview_dashboard.png" alt="BandSync AI Studio Dashboard" width="880" />
 </p>
 
 </div>
@@ -49,34 +48,36 @@
 ### 🎛️ Signal Flow & Architecture
 
 ```mermaid
-flowchart LR
-    subgraph IN["Audio Input"]
-        direction TB
-        R["Reference Track"]
-        P["Band Mix"]
-    end
-
-    subgraph DSP["DSP Engine (engine/)"]
+flowchart TD
+    subgraph Input["Audio Input (WAV / MP3)"]
         direction LR
-        F["1. Preprocess & Features"]
-        A["2. Cosine / Subseq DTW"]
-        M["3. ±70ms 1:1 + LIS"]
-        T["4. Tempo r / δ Separation"]
-        F --> A --> M --> T
+        R["Reference Track"]
+        P["Band Mix Recording"]
     end
 
-    subgraph APP["API & Studio Dashboard"]
+    subgraph Engine["Pure Python DSP Engine (engine/)"]
         direction TB
-        API["FastAPI (/analyze, /feedback)"]
-        WEB["React 19 + Plotly Dashboard"]
-        LLM["Ollama / OpenAI Coach"]
-        API --> WEB
-        API <--> LLM
+        PRE["1. Preprocess — 22050Hz, Mono, Peak Norm, Trim / Range"]
+        FEAT["2. Features — Onset (128 hop), Chroma + Strength (1024 hop), Beats"]
+        DTW["3. Coarse Align — 13xT Cosine DTW / Subseq Count-in"]
+        MATCH["4. Precision Match — ±70ms Greedy 1:1 + LIS Monotonic"]
+        SEP["5. Separation — 4-Bar OLS Tempo r + Odd Median Trend -> delta (ms)"]
+        MET["6. Metrics & Flags — MAE, RMSE, SD, Coverage & Section Flags"]
+        PRE --> FEAT --> DTW --> MATCH --> SEP --> MET
     end
 
-    R --> F
-    P --> F
-    T --> API
+    subgraph Serving["API & Studio Dashboard"]
+        direction LR
+        API["FastAPI (/health, /analyze, /feedback)"]
+        WEB["React 19 + TypeScript + Plotly.js Dashboard"]
+        LLM["Ollama / OpenAI AI Coach"]
+        API -->|"Validated JSON (AnalyzeResult)"| WEB
+        API <-->|"Metrics-Only Prompt"| LLM
+    end
+
+    R --> PRE
+    P --> PRE
+    MET --> API
 ```
 
 ---
@@ -258,7 +259,7 @@ BandSync_AI/
 ## 🎤 License & Credits
 
 ### License
-- `[작성 필요: 적용할 라이선스 명시 (예: MIT License) 및 루트 LICENSE 파일 추가]`
+- Private 저장소 — 추후 Public 전환 시 라이선스 확정 예정
 
 ### Band & Credits
 - **Team BandSync AI (3인 개발 팀)**: `[작성 필요: 팀원 이름 / 역할 / GitHub 프로필 링크]`
