@@ -23,10 +23,7 @@
 
 <!-- Demo / Screenshot Slot -->
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="BandSync AI Interactive Sync-Zoom Demo" width="880" />
-</p>
-<p align="center">
-  <img src="docs/assets/preview_dashboard.png" alt="BandSync AI Studio Dashboard" width="880" />
+  <img src="docs/assets/demo.gif" alt="BandSync AI Dashboard Demo" width="880" />
 </p>
 
 </div>
