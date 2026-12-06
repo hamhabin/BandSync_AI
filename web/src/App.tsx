@@ -4,6 +4,7 @@ import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
 import { SectionList } from "./components/SectionList";
 import { SummaryCards } from "./components/SummaryCards";
+import { TakeComparisonPanel } from "./components/TakeComparisonPanel";
 import { TempoChart } from "./components/TempoChart";
 import { TimingChart } from "./components/TimingChart";
 import { UploadPanel, type AppMode } from "./components/UploadPanel";
@@ -443,6 +444,12 @@ export function App() {
             </div>
 
             <FeedbackPanel sessionId={activeSession.id} result={result} />
+
+            <TakeComparisonPanel
+              sessions={sessions}
+              activeSessionId={activeSession.id}
+              onSelectSession={handleSelectHistorySession}
+            />
           </main>
 
           <footer className="app-footer">
