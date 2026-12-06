@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Upload } from "lucide-react";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
 import { PracticeGuidePanel } from "./components/PracticeGuidePanel";
+import { ReadingGuide } from "./components/ReadingGuide";
 import { SectionList } from "./components/SectionList";
 import { SummaryCards } from "./components/SummaryCards";
 import { TakeComparisonPanel } from "./components/TakeComparisonPanel";
 import { TempoChart } from "./components/TempoChart";
 import { TimingChart } from "./components/TimingChart";
 import { UploadPanel, type AppMode } from "./components/UploadPanel";
+import { BentoShowcase } from "./stageshow/BentoShowcase";
+import { HeroSyncDemo } from "./stageshow/HeroSyncDemo";
+import { ReadingGuideDemo } from "./stageshow/ReadingGuideDemo";
 import {
   formatSec,
   getPaddedZoomRange,
   getSectionTimeRange,
+  getThresholds,
   getTimelineBounds,
   sectionKey,
 } from "./lib/analysis";
@@ -28,10 +34,33 @@ import {
 import type { AnalyzeRequestPayload, SectionMetrics } from "./types/analyze";
 
 type ViewStage = "intro" | "rolling" | "dashboard";
+type InsightTab = "feedback" | "practice" | "takes";
 const ROLL_DURATION_MS = 1750;
 
+function getCaptureMode(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("capture");
+}
+
+function CaptureView({ target }: { target: string }) {
+  return (
+    <div className="capture-canvas" data-capture={target}>
+      {target === "hero" && <HeroSyncDemo />}
+      {target === "bento" && (
+        <div className="capture-bento-wrap">
+          <BentoShowcase />
+        </div>
+      )}
+      {target === "guide" && <ReadingGuideDemo />}
+    </div>
+  );
+}
+
 export function App() {
-  const [stage, setStage] = useState<ViewStage>("intro");
+  const captureMode = useMemo(() => getCaptureMode(), []);
+  const [stage, setStage] = useState<ViewStage>(() =>
+    captureMode === "dashboard" ? "dashboard" : "intro"
+  );
   const [sessions, setSessions] = useState<AnalysisSession[]>(() =>
     loadHistorySessions()
   );
@@ -39,6 +68,9 @@ export function App() {
     () => sessions[0].id
   );
   const [mode, setMode] = useState<AppMode>("demo");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [insightTab, setInsightTab] = useState<InsightTab>("feedback");
   const [selectedSection, setSelectedSection] = useState<SectionMetrics | null>(
     null
   );
@@ -147,10 +179,13 @@ export function App() {
 
       if (nextMode === "demo") {
         ensureDemoSessionSelected();
+        setUploadOpen(false);
       } else {
         const latestApi = sessions.find((s) => s.source === "api");
         if (latestApi) {
           setActiveSessionId(latestApi.id);
+        } else {
+          setUploadOpen(true);
         }
       }
     },
@@ -184,6 +219,7 @@ export function App() {
           setSessions((prev) => [newSession, ...prev]);
           setActiveSessionId(newSession.id);
           setMode("upload");
+          setUploadOpen(false);
           setSelectedSection(null);
           setZoomRange(null);
         }
@@ -253,6 +289,7 @@ export function App() {
 
   const handleStartNewAnalysis = useCallback(() => {
     setMode("upload");
+    setUploadOpen(true);
     setErrorMessage(null);
     uploadSectionRef.current?.scrollIntoView({
       behavior: "smooth",
@@ -290,6 +327,16 @@ export function App() {
     []
   );
 
+  const thresholds = useMemo(() => getThresholds(result), [result]);
+  const flaggedCount = useMemo(
+    () => result.sections.filter((s) => s.flags.length > 0).length,
+    [result.sections]
+  );
+
+  if (captureMode && captureMode !== "dashboard") {
+    return <CaptureView target={captureMode} />;
+  }
+
   return (
     <div className="app-root">
       {stage !== "dashboard" && (
@@ -317,57 +364,83 @@ export function App() {
             stage === "rolling" ? "shell-entering" : "shell-ready"
           }`}
         >
-          <header className="app-header">
-            <div className="brand-block">
-              <div className="brand-row">
+          {/* Unified Studio Topbar (mirroring HeroSyncDemo chrome) */}
+          <header className="studio-topbar">
+            <div className="studio-topbar-left">
+              <div className="studio-brand">
+                <span className="studio-vinyl-dot" aria-hidden="true" />
                 <h1 className="brand-title">BandSync AI</h1>
-                <span
-                  className={`pill ${showingApiResult ? "pill-ink" : "pill-outline"}`}
-                >
-                  {showingApiResult ? "내 합주 분석" : "샘플 예시"}
-                </span>
-                <span className="session-title-chip" title={activeSession.name}>
-                  {activeSession.name}
-                </span>
               </div>
-              <p className="brand-subtitle">
-                기준 음원(원곡) 대비 합주 녹음의 속도 변화(템포)와 박자
-                흔들림(타이밍)을 나누어 보여주는 참고 대시보드
-              </p>
-            </div>
 
-            <div className="meta-strip" aria-label="현재 분석 파일 정보">
-              <div className="meta-item">
-                <span className="meta-k">기준 음원 (원곡)</span>
-                <span className="meta-v" title={result.meta.ref.filename}>
-                  {result.meta.ref.filename}
-                </span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-k">합주 녹음</span>
-                <span className="meta-v" title={result.meta.perf.filename}>
+              <span className="studio-divider" aria-hidden="true" />
+
+              <div className="studio-file-strip" aria-label="현재 분석 파일 정보">
+                <span
+                  className="studio-file-name"
+                  title={`${result.meta.ref.filename} vs ${result.meta.perf.filename}`}
+                >
                   {result.meta.perf.filename}
                 </span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-k">기준 BPM</span>
-                <span className="meta-v">
+                <span className="studio-meta-pill">
                   {result.meta.bpm_ref.toFixed(1)} BPM
                 </span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-k">분석 구간 (원본 기준)</span>
-                <span className="meta-v">
+                <span className="studio-meta-pill studio-meta-pill--muted">
                   {formatSec(result.meta.ref.range[0])} ~{" "}
                   {formatSec(result.meta.ref.range[1])}
                 </span>
+                <span
+                  className={`pill ${showingApiResult ? "pill-ink" : "pill-outline"}`}
+                >
+                  {showingApiResult ? "내 합주" : "샘플 예시"}
+                </span>
               </div>
+            </div>
+
+            <div className="studio-topbar-right">
+              <div className="mode-toggle" role="tablist" aria-label="분석 모드">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "demo"}
+                  className={`mode-btn ${mode === "demo" ? "active" : ""}`}
+                  onClick={() => handleModeChange("demo")}
+                >
+                  예시 결과
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "upload"}
+                  className={`mode-btn ${mode === "upload" ? "active" : ""}`}
+                  onClick={() => handleModeChange("upload")}
+                >
+                  내 합주{hasApiResult ? " ✓" : ""}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className={`btn ${uploadOpen ? "btn-secondary" : "btn-primary"} studio-upload-btn`}
+                onClick={() => setUploadOpen((prev) => !prev)}
+                aria-expanded={uploadOpen}
+              >
+                <Upload
+                  size={15}
+                  strokeWidth={1.8}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+                {uploadOpen ? "업로드 닫기" : "음원 업로드"}
+              </button>
             </div>
           </header>
 
           <main className="app-main">
+            {/* Collapsible Upload Drawer (hidden until toggled or needed) */}
             <div ref={uploadSectionRef}>
               <UploadPanel
+                isOpen={uploadOpen}
+                onClose={() => setUploadOpen(false)}
                 mode={mode}
                 hasApiResult={hasApiResult}
                 onModeChange={handleModeChange}
@@ -380,9 +453,11 @@ export function App() {
               />
             </div>
 
+            {/* 2 + 3 Editorial Diagnosis Summary */}
             <SummaryCards result={result} />
 
-            <div className="zoom-bar" role="status" aria-live="polite">
+            {/* Unified Workspace Toolbar (Zoom Status + Reading Guide Toggle) */}
+            <div className="workspace-toolbar" role="status" aria-live="polite">
               <div className="zoom-bar-info">
                 <span className="zoom-dot" data-active={zoomRange !== null} />
                 {selectedSection ? (
@@ -402,23 +477,52 @@ export function App() {
                   </span>
                 ) : (
                   <span>
-                    전체 타임라인 표시 중 ({formatSec(fullBounds[0])} ~{" "}
-                    {formatSec(fullBounds[1])}) — 그래프 가로 드래그 또는 문제
-                    구간 클릭 시 두 그래프가 함께 확대됩니다 (더블클릭 시 초기화).
+                    전체 타임라인 ({formatSec(fullBounds[0])} ~{" "}
+                    {formatSec(fullBounds[1])}) · 오른쪽 문제 구간을 클릭하면 두
+                    그래프가 함께 확대됩니다
                   </span>
                 )}
               </div>
-              {zoomRange !== null && (
+
+              <div className="workspace-toolbar-actions">
+                {zoomRange !== null && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleResetZoom}
+                  >
+                    전체 구간 보기
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleResetZoom}
+                  className={`btn btn-secondary btn-sm guide-pill-btn ${
+                    guideOpen ? "is-active" : ""
+                  }`}
+                  onClick={() => setGuideOpen((prev) => !prev)}
+                  aria-expanded={guideOpen}
                 >
-                  전체 구간 보기 (줌 초기화)
+                  <BookOpen
+                    size={15}
+                    strokeWidth={1.8}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
+                  {guideOpen ? "가이드 접기" : "10초 지표 가이드"}
                 </button>
-              )}
+              </div>
             </div>
 
+            <ReadingGuide
+              bpmRef={result.meta.bpm_ref}
+              flagDeltaMs={thresholds.flagDeltaMs}
+              flagTempoPct={thresholds.flagTempoPct}
+              minCoverage={thresholds.minCoverage}
+              expanded={guideOpen}
+              onClose={() => setGuideOpen(false)}
+            />
+
+            {/* Main Studio Workspace: Stacked Charts + Problem Sections */}
             <div className="workspace-grid">
               <div className="charts-column">
                 <TempoChart
@@ -444,19 +548,70 @@ export function App() {
               </aside>
             </div>
 
-            <FeedbackPanel sessionId={activeSession.id} result={result} />
+            {/* Tabbed P1 Insights Dock */}
+            <section className="insights-dock" aria-label="상세 분석 도구">
+              <div
+                className="insights-tabbar"
+                role="tablist"
+                aria-label="심화 분석 탭"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "feedback"}
+                  className={`insights-tab ${
+                    insightTab === "feedback" ? "active" : ""
+                  }`}
+                  onClick={() => setInsightTab("feedback")}
+                >
+                  AI 참고 피드백
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "practice"}
+                  className={`insights-tab ${
+                    insightTab === "practice" ? "active" : ""
+                  }`}
+                  onClick={() => setInsightTab("practice")}
+                >
+                  구간별 연습 가이드
+                  <span className="insights-tab-badge">{flaggedCount}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "takes"}
+                  className={`insights-tab ${
+                    insightTab === "takes" ? "active" : ""
+                  }`}
+                  onClick={() => setInsightTab("takes")}
+                >
+                  반복 테이크 비교
+                  <span className="insights-tab-badge">{sessions.length}</span>
+                </button>
+              </div>
 
-            <PracticeGuidePanel
-              result={result}
-              selectedSection={selectedSection}
-              onSelectSection={handleSelectSection}
-            />
-
-            <TakeComparisonPanel
-              sessions={sessions}
-              activeSessionId={activeSession.id}
-              onSelectSession={handleSelectHistorySession}
-            />
+              <div className="insights-body">
+                <div hidden={insightTab !== "feedback"}>
+                  <FeedbackPanel sessionId={activeSession.id} result={result} />
+                </div>
+                {insightTab === "practice" && (
+                  <PracticeGuidePanel
+                    result={result}
+                    selectedSection={selectedSection}
+                    onSelectSection={handleSelectSection}
+                  />
+                )}
+                {insightTab === "takes" && (
+                  <TakeComparisonPanel
+                    sessions={sessions}
+                    activeSessionId={activeSession.id}
+                    onSelectSession={handleSelectHistorySession}
+                  />
+                )}
+              </div>
+            </section>
           </main>
 
           <footer className="app-footer">

@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "lucide-react": "^1.88.0",
     "plotly.js-basic-dist-min": "^3.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

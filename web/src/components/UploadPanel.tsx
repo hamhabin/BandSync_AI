@@ -6,6 +6,8 @@ import type { AnalyzeRequestPayload } from "../types/analyze";
 export type AppMode = "demo" | "upload";
 
 interface UploadPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
   mode: AppMode;
   hasApiResult: boolean;
   onModeChange: (mode: AppMode) => void;
@@ -45,6 +47,8 @@ function formatOptionalClockHint(raw: string): string | null {
 }
 
 export function UploadPanel({
+  isOpen,
+  onClose,
   mode,
   hasApiResult,
   onModeChange,
@@ -80,7 +84,7 @@ export function UploadPanel({
 
   useEffect(() => {
     setValidationError(null);
-    if (mode !== "upload") {
+    if (!isOpen) {
       healthControllerRef.current?.abort();
       return;
     }
@@ -88,7 +92,7 @@ export function UploadPanel({
     return () => {
       healthControllerRef.current?.abort();
     };
-  }, [mode]);
+  }, [isOpen, mode]);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -150,71 +154,56 @@ export function UploadPanel({
   const pEndHint = formatOptionalClockHint(perfEnd);
 
   return (
-    <section className="panel upload-panel" aria-label="음원 입력 및 모드 선택">
-      <div className="panel-header-row">
+    <section
+      className="panel upload-panel upload-drawer"
+      aria-label="음원 업로드 및 분석 설정"
+      hidden={!isOpen}
+    >
+      <div className="panel-header-row upload-drawer-head">
         <div>
-          <h2 className="panel-title">1. 분석 입력</h2>
+          <h2 className="panel-title">새 합주 음원 분석</h2>
           <p className="panel-subtitle">
-            기준 음원(원곡)과 합주 녹음을 비교하거나, 예시 합주 결과로 대시보드를
-            먼저 체험해 볼 수 있습니다.
+            기준 음원(원곡)과 밴드 합주 녹음(WAV/MP3)을 올리면 템포 흐름과 순수
+            박자 편차를 분리해 분석합니다.
           </p>
         </div>
-        <div className="mode-toggle" role="tablist" aria-label="분석 모드">
+        <div className="upload-drawer-actions">
+          {mode === "demo" && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                onLoadDemo();
+                onClose();
+              }}
+            >
+              샘플 예시 초기화
+            </button>
+          )}
+          {hasApiResult && mode === "demo" && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                onModeChange("upload");
+                onClose();
+              }}
+            >
+              내 최근 분석 보기
+            </button>
+          )}
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === "demo"}
-            className={`mode-btn ${mode === "demo" ? "active" : ""}`}
-            onClick={() => onModeChange("demo")}
+            className="btn btn-secondary btn-sm"
+            onClick={onClose}
           >
-            예시 결과 보기
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "upload"}
-            className={`mode-btn ${mode === "upload" ? "active" : ""}`}
-            onClick={() => onModeChange("upload")}
-          >
-            내 합주 분석하기{hasApiResult ? " ✓" : ""}
+            닫기 ✕
           </button>
         </div>
       </div>
 
-      {mode === "demo" && (
-        <div className="demo-banner">
-          <div className="demo-banner-text">
-            <span className="pill pill-info">샘플 예시</span>
-            <span>
-              예시 합주 결과를 표시 중입니다. 오른쪽 문제 구간을 눌러 그래프
-              확대를 체험해 보세요.
-            </span>
-          </div>
-          <div className="demo-banner-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onLoadDemo}
-            >
-              예시 초기화
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onModeChange("upload")}
-            >
-              {hasApiResult ? "내 분석 결과로 돌아가기" : "내 합주 녹음 분석하기"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Keep form mounted via hidden so file input DOM stays synced across mode switches */}
-      <form
-        className="upload-form"
-        hidden={mode !== "upload"}
-        onSubmit={handleSubmit}
-      >
+      {/* Keep form mounted via parent hidden so file inputs persist across toggles */}
+      <form className="upload-form" onSubmit={handleSubmit}>
         <div className="api-status-bar">
           <div className="api-status-left">
             {apiHealthy === null && (

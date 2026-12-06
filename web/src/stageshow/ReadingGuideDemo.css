@@ -1,0 +1,170 @@
+/* Scoped under .bsrg for ReadingGuide interactive scrub demo */
+
+.bsrg {
+  & .ss-stage {
+    overflow: hidden;
+    background: var(--ss-well);
+    border-radius: 12px;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  & .bsrg-card {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 16px;
+    bottom: -14px;
+    background: var(--ss-surface);
+    border-radius: 10px 10px 0 0;
+    box-shadow: var(--ss-shadow-ground);
+    padding: 16px 16px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  & .bsrg-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  & .bsrg-readout {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  & .bsrg-readout--right {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  & .bsrg-k {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ss-text);
+  }
+
+  & .bsrg-v {
+    font-family: var(--ss-mono);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--ss-text-strong);
+    font-variant-numeric: tabular-nums;
+    transition: color 0.18s ease;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsrg-v {
+    font-size: 20px;
+  }
+
+  & .bsrg-v[data-warn] {
+    color: var(--ss-warning);
+  }
+
+  & .bsrg-v[data-danger] {
+    color: var(--ss-danger);
+  }
+
+  & .bsrg-plot {
+    position: relative;
+    margin-inline: auto;
+  }
+
+  & .bsrg-chart {
+    position: relative;
+    z-index: 1;
+    --ss-accent: #111113;
+  }
+
+  & .bsrg-limit {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px dashed;
+    pointer-events: none;
+  }
+
+  & .bsrg-limit-zero {
+    top: 18%;
+    border-color: rgba(17, 17, 19, 0.2);
+  }
+
+  & .bsrg-limit-warn {
+    top: 56%;
+    border-color: rgba(180, 83, 9, 0.45);
+  }
+
+  & .bsrg-delta-dot {
+    position: absolute;
+    z-index: 2;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(17, 17, 19, 0.35);
+    transform: translate(-50%, -50%);
+    transition:
+      transform 0.18s ease,
+      background-color 0.18s ease;
+  }
+
+  & .bsrg-delta-dot[data-over] {
+    background: rgba(220, 38, 38, 0.72);
+  }
+
+  & .bsrg-delta-dot[data-focused] {
+    transform: translate(-50%, -50%) scale(1.45);
+    background: #111113;
+  }
+
+  & .bsrg-delta-dot[data-over][data-focused] {
+    background: #dc2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+  }
+
+  & .bsrg-hair {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    margin-left: -0.5px;
+    background: rgba(17, 17, 19, 0.22);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+  }
+
+  & .bsrg-dot {
+    position: absolute;
+    z-index: 3;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border: 2px solid var(--ss-surface);
+    border-radius: 50%;
+    background: var(--ss-accent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+  }
+
+  & .bsrg-hair[data-on],
+  & .bsrg-dot[data-on] {
+    opacity: 1;
+  }
+
+  & .bsrg-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-inline: auto;
+    margin-top: -6px;
+    font-size: 11px;
+    color: var(--ss-text-faint);
+  }
+}

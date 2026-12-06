@@ -220,7 +220,7 @@ export function TempoChart({
         showarrow: false,
         xanchor: "right",
         yanchor: "bottom",
-        font: { size: 10, color: "#b45309" },
+        font: { size: 12, color: "#b45309" },
       },
       {
         xref: "paper",
@@ -231,7 +231,7 @@ export function TempoChart({
         showarrow: false,
         xanchor: "right",
         yanchor: "top",
-        font: { size: 10, color: "#b45309" },
+        font: { size: 12, color: "#b45309" },
       },
       {
         xref: "paper",
@@ -242,7 +242,7 @@ export function TempoChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "top",
-        font: { size: 10, color: "#18181b" },
+        font: { size: 12, color: "#18181b" },
         bgcolor: "rgba(255, 255, 255, 0.88)",
       },
       {
@@ -254,19 +254,19 @@ export function TempoChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "bottom",
-        font: { size: 10, color: "#b45309" },
+        font: { size: 12, color: "#b45309" },
         bgcolor: "rgba(255, 255, 255, 0.85)",
       }
     );
 
     return {
-      height: 315,
-      margin: { t: 28, r: 24, b: 48, l: 64 },
+      height: 274,
+      margin: { t: 26, r: 22, b: 46, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: "#ffffff",
       font: {
         family: "'BusanDandiGothic', -apple-system, sans-serif",
-        size: 12,
+        size: 13,
         color: "#18181b",
       },
       showlegend: false,

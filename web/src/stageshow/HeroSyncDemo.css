@@ -1,0 +1,498 @@
+/* Scoped strictly under .bsh so host styles never clash */
+
+.bsh {
+  & .ss-stage {
+    overflow: hidden;
+    background: var(--ss-well);
+    border-radius: 16px;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  & .bsh-window {
+    position: absolute;
+    left: 136px;
+    top: 24px;
+    width: 720px;
+    height: 432px;
+    box-shadow: var(--ss-shadow-hero);
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-window {
+    left: 16px;
+    top: 14px;
+    width: 326px;
+    height: 270px;
+  }
+
+  /* Quiet sidebar (covered partially by the satellite) */
+  & .bsh-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 12px 12px;
+    height: 100%;
+  }
+
+  & .bsh-side-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+  }
+
+  & .bsh-vinyl-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 50% 50%,
+      #faf0ef 0%,
+      #faf0ef 26%,
+      #111113 30%,
+      #111113 100%
+    );
+    flex: none;
+  }
+
+  & .bsh-side-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  & .bsh-side-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 8px;
+    border-radius: 6px;
+  }
+
+  & .bsh-side-item[data-active] {
+    background: rgba(17, 17, 19, 0.05);
+  }
+
+  /* Dashboard interior */
+  & .bsh-app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 18px 24px;
+    height: 100%;
+    background: var(--ss-canvas);
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-app {
+    padding: 10px 12px 14px;
+    gap: 8px;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-topbar {
+    padding-bottom: 7px;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-chart-card {
+    padding: 8px 10px 8px;
+    gap: 5px;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-sections {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-sec-row {
+    padding: 7px 9px;
+    gap: 3px;
+  }
+
+  & .bsh-rest {
+    position: absolute;
+    top: 46px;
+    left: 220px;
+    width: 4px;
+    height: 4px;
+    pointer-events: none;
+  }
+
+  & .bsh-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--ss-line);
+  }
+
+  & .bsh-file-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  & .bsh-file-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+    white-space: nowrap;
+  }
+
+  & .bsh-bpm-pill {
+    font-family: var(--ss-mono);
+    font-size: 10px;
+    flex: none;
+  }
+
+  & .bsh-reset-btn {
+    flex: none;
+    font-size: 11px;
+  }
+
+  /* Two-column workspace */
+  & .bsh-workspace {
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-workspace {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  & .bsh-charts {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  & .bsh-chart-card {
+    background: var(--ss-surface);
+    border: 1px solid var(--ss-line);
+    border-radius: 10px;
+    padding: 10px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  & .bsh-chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  & .bsh-chart-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+  }
+
+  & .bsh-chart-range,
+  & .bsh-chart-limit {
+    font-size: 11px;
+    color: var(--ss-text-faint);
+    font-family: var(--ss-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tempo chart plot */
+  & .bsh-tempo-plot {
+    position: relative;
+    height: 74px;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-tempo-plot {
+    height: 58px;
+  }
+
+  & .bsh-tempo-svg {
+    position: relative;
+    z-index: 1;
+    --ss-accent: #111113;
+  }
+
+  & .bsh-ref-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 1px dashed;
+    pointer-events: none;
+  }
+
+  & .bsh-ref-zero {
+    top: 24%;
+    border-color: rgba(17, 17, 19, 0.22);
+  }
+
+  & .bsh-ref-warn {
+    top: 56%;
+    border-color: rgba(180, 83, 9, 0.45);
+  }
+
+  /* Timing deviation scatter plot */
+  & .bsh-scatter {
+    position: relative;
+    height: 76px;
+    border-radius: 6px;
+    background: #fcfaf9;
+    overflow: hidden;
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-scatter {
+    height: 56px;
+  }
+
+  & .bsh-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 22%;
+    background: rgba(220, 38, 38, 0.055);
+    pointer-events: none;
+  }
+
+  & .bsh-band--top {
+    top: 0;
+    border-bottom: 1px dashed rgba(220, 38, 38, 0.35);
+  }
+
+  & .bsh-band--bottom {
+    bottom: 0;
+    border-top: 1px dashed rgba(220, 38, 38, 0.35);
+  }
+
+  & .bsh-zero-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px solid rgba(17, 17, 19, 0.14);
+    pointer-events: none;
+  }
+
+  & .bsh-highlight-zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 28%;
+    width: 38%;
+    background: rgba(180, 83, 9, 0.08);
+    border-inline: 1px solid rgba(180, 83, 9, 0.22);
+    transition: opacity 0.35s ease;
+  }
+
+  & .bsh-dot {
+    position: absolute;
+    border-radius: 50%;
+    background: #18181b;
+    transform: translate(-50%, -50%);
+    transition:
+      left 0.55s cubic-bezier(0.45, 0, 0.1, 1),
+      top 0.55s cubic-bezier(0.45, 0, 0.1, 1),
+      background-color 0.25s ease;
+  }
+
+  & .bsh-dot[data-flagged] {
+    background: var(--ss-danger);
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+  }
+
+  /* Problem section list */
+  & .bsh-sections {
+    background: var(--ss-surface);
+    border: 1px solid var(--ss-line);
+    border-radius: 10px;
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  & .bsh-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 4px;
+  }
+
+  & .bsh-sec-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+  }
+
+  & .bsh-sec-count {
+    font-size: 10px;
+    font-family: var(--ss-mono);
+  }
+
+  & .bsh-sec-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--ss-line-faint);
+    background: var(--ss-canvas);
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+
+  & .bsh-sec-row--filler {
+    gap: 7px;
+    padding: 10px;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  & .bsh-sec-row[data-hover] {
+    background: #f5ecea;
+    border-color: #c8bcbc;
+  }
+
+  & .bsh-sec-row[data-selected] {
+    background: #ffffff;
+    border-color: #18181b;
+    box-shadow: 0 2px 8px rgba(17, 17, 19, 0.08);
+  }
+
+  & .bsh-sec-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  & .bsh-sec-bars {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+  }
+
+  & .bsh-sec-flags {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  & .bsh-flag {
+    font-size: 10px;
+  }
+
+  & .bsh-sec-nums {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ss-text);
+    font-family: var(--ss-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Satellite diagnosis card straddling the hero's left chrome margin */
+  & .bsh-satellite {
+    position: absolute;
+    left: 24px;
+    top: 148px;
+    width: 204px;
+    padding: 14px 15px;
+    border-radius: 12px;
+    background: var(--ss-raised);
+    box-shadow: var(--ss-shadow-satellite);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+
+  & .bsh-satellite[data-active] {
+    transform: translateY(-4px);
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-satellite {
+    left: 16px;
+    top: auto;
+    bottom: 16px;
+    width: 326px;
+    padding: 11px 14px;
+    gap: 7px;
+  }
+
+  & .bsh-sat-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ss-text-strong);
+  }
+
+  & .bsh-sat-icon {
+    color: var(--ss-text-strong);
+    flex: none;
+  }
+
+  & .bsh-sat-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+  }
+
+  & .bsh-sat-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-block: 8px;
+    border-top: 1px solid var(--ss-line-faint);
+    border-bottom: 1px solid var(--ss-line-faint);
+  }
+
+  & .ss-stage[data-layout="compact"] .bsh-sat-metrics {
+    flex-direction: row;
+    justify-content: space-between;
+    padding-block: 6px;
+  }
+
+  & .bsh-sat-metric {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  & .bsh-sat-k {
+    font-size: 11px;
+    color: var(--ss-text);
+  }
+
+  & .bsh-sat-v {
+    font-family: var(--ss-mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ss-text-strong);
+    font-variant-numeric: tabular-nums;
+    transition: color 0.22s ease;
+  }
+
+  & .bsh-sat-v[data-warn] {
+    color: var(--ss-warning);
+  }
+
+  & .bsh-sat-v[data-danger] {
+    color: var(--ss-danger);
+  }
+
+  & .bsh-sat-foot {
+    display: flex;
+    align-items: center;
+  }
+
+  & .bsh-sat-pill {
+    font-size: 11px;
+  }
+}

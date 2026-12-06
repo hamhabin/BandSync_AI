@@ -300,7 +300,7 @@ export function TimingChart({
         showarrow: false,
         xanchor: "right",
         yanchor: "top",
-        font: { size: 10, color: "#b91c1c" },
+        font: { size: 12, color: "#b91c1c" },
       },
       {
         xref: "paper",
@@ -311,7 +311,7 @@ export function TimingChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "top",
-        font: { size: 10, color: "#b91c1c" },
+        font: { size: 12, color: "#b91c1c" },
         bgcolor: "rgba(255, 255, 255, 0.85)",
       },
       {
@@ -323,26 +323,26 @@ export function TimingChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "bottom",
-        font: { size: 10, color: "#18181b" },
+        font: { size: 12, color: "#18181b" },
         bgcolor: "rgba(255, 255, 255, 0.88)",
       }
     );
 
     return {
-      height: 360,
-      margin: { t: 44, r: 24, b: 48, l: 64 },
+      height: 316,
+      margin: { t: 58, r: 22, b: 46, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: "#ffffff",
       font: {
         family: "'BusanDandiGothic', -apple-system, sans-serif",
-        size: 12,
+        size: 13,
         color: "#18181b",
       },
       legend: {
         orientation: "h",
         x: 0,
-        y: 1.14,
-        font: { size: 11 },
+        y: 1.24,
+        font: { size: 12 },
       },
       hovermode: "closest",
       xaxis: {
