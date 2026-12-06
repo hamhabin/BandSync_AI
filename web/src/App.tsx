@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
+import { PracticeGuidePanel } from "./components/PracticeGuidePanel";
 import { SectionList } from "./components/SectionList";
 import { SummaryCards } from "./components/SummaryCards";
 import { TakeComparisonPanel } from "./components/TakeComparisonPanel";
@@ -444,6 +445,12 @@ export function App() {
             </div>
 
             <FeedbackPanel sessionId={activeSession.id} result={result} />
+
+            <PracticeGuidePanel
+              result={result}
+              selectedSection={selectedSection}
+              onSelectSection={handleSelectSection}
+            />
 
             <TakeComparisonPanel
               sessions={sessions}
