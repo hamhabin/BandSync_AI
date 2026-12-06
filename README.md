@@ -8,7 +8,8 @@
 ### *"느려진 걸까, 어긋난 걸까 — 합주실의 감(感)을 스튜디오의 숫자로 기록하다."*
 
 기준 음원(Reference)과 밴드 합주 녹음(Performance)을 비교해  
-**구간별 템포 흐름(Tempo Deviation %)**과 **순수 타이밍 편차(δ, ms)**를 분리해 시각화하는 오디오 분석 엔진 & 대시보드
+**구간별 템포 흐름(Tempo Deviation, %)**과 **순수 타이밍 편차(δ, ms)**를  
+수학적으로 분리해 시각화하는 오디오 분석 엔진 & 대시보드
 
 <br />
 
@@ -32,15 +33,22 @@
 
 ## 💿 Liner Notes — About & Concept
 
-> *"2절 후렴에서 좀 처진 것 같은데?" — "아니, 전체 템포가 살짝 느려진 거지 박자는 맞았어."*  
+> *"2절 후렴에서 좀 처진 것 같은데?"*  
+> *"아니, 전체 템포가 살짝 느려진 거지 박자는 맞았어."*  
 > 합주가 끝난 뒤 연습실 녹음 파일을 돌려 들을 때, 밴드라면 누구나 한 번쯤 겪는 대화입니다.
 
-단순히 기준 음원과 합주 녹음의 시간 차이(`dt = t_perf - t_ref`)만 계산하면 **곡 전체가 조금 느려진 현상(템포 드리프트)**과 **특정 마디에서 박자가 흔들린 현상(타이밍 편차)**이 한데 뒤섞여 원인을 구분하기 어렵습니다.
+단순히 기준 음원과 합주 녹음의 시간 차이(`dt = t_perf - t_ref`)만 계산하면  
+**곡 전체가 조금 느려진 현상(템포 드리프트)**과  
+**특정 마디에서 박자가 흔들린 현상(타이밍 편차)**이 한데 뒤섞여 원인을 구분하기 어렵습니다.
 
-**BandSync AI**는 스테레오 합주 녹음 **전체 믹스**를 기준 음원과 정밀 정렬한 뒤, 두 요소를 수학적으로 분리합니다.
+**BandSync AI**는 스테레오 합주 녹음 **전체 믹스**를 기준 음원과 정밀 정렬한 뒤,  
+두 요소를 수학적으로 분리해 객관적인 참고 지표를 제공합니다.
 
-- **대상 사용자**: 합주 녹음을 객관적으로 점검하고 싶은 **인디·아마추어 밴드 합주 팀, 밴드 마스터, 세션 연주자**
-- **해석 원칙**: 연주 실력을 점수화하거나 악기별 잘못을 단정하지 않고, **기준 음원 대비 밴드 전체의 참고 지표**를 투명하게 제공합니다.
+- **대상 사용자**  
+  합주 녹음을 객관적으로 점검하고 싶은 **인디·아마추어 밴드 합주 팀, 밴드 마스터, 세션 연주자**
+- **해석 원칙**  
+  연주 실력을 점수화하거나 특정 악기의 잘못을 단정하지 않고,  
+  **기준 음원 대비 밴드 전체의 참고 지표**를 투명하게 제공합니다.
 
 ### 🎛️ Signal Flow & Architecture
 
@@ -81,25 +89,41 @@ flowchart TD
 
 ## 🎸 Setlist — Key Features
 
-1. **템포 흐름과 타이밍 편차의 완전한 분리**
-   - 4마디 슬라이딩 창 선형회귀(`t_perf = a + r · t_ref`)로 구간별 **Tempo Deviation `(1/r - 1) × 100 (%)`**을 계산합니다.
-   - 원시 시차 `dt(i)`에서 이동 중앙값 추세 `trend(i)`(`odd` 경계 반사 적용)를 제거해 순수 타이밍 편차 **`δ(i) = dt(i) - trend(i) (ms)`**만 뽑아냅니다.
-2. **2단계 정렬: DTW 대략 정렬 → ±70ms 정밀 1:1 Onset 매칭**
-   - 메모리 효율을 위해 `dtw_hop=1024`(≈46ms) 기반 `(13, T)` Chroma + Onset Strength 행렬로 Cosine DTW 대략 정렬을 수행합니다. (`use_subseq=true`로 스틱 카운트인·앞 무음 구간 자동 탐색 지원)
-   - `onset_hop=128`(≈5.8ms) 고해상도 Onset을 거리 오름차순 탐욕 1:1 매칭 후 최장 증가 부분수열(LIS)로 단조성을 보장합니다.
-3. **문제 구간 자동 마킹 & 신뢰도 경고**
-   - 전체 및 구간별 **MAE, RMSE, SD, Alignment Coverage**를 산출하고 기준 초과 구간에 플래그를 자동 부여합니다.
-   - `timing` (`MAE > 50ms`), `tempo` (`|Tempo Deviation| > 5%`), `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시).
-4. **스튜디오 콘솔 스타일 웹 대시보드 (`web/`)**
-   - 1줄 스튜디오 탑바, 접이식 업로드 드로어, 2+3 에디토리얼 진단 카드(다크 핵심 카드 `Tempo Dev`·`MAE` + 보조 카드 `RMSE`·`SD`·`Coverage`), 로컬 분석 히스토리 드로어, 인터랙티브 Stageshow 인트로·10초 시각 가이드를 제공합니다.
-   - 문제 구간 목록이나 연습 가이드 카드를 클릭하면 **템포 그래프와 타이밍 편차 그래프가 해당 마디 범위로 동기 확대(Zoom)**됩니다.
-5. **실전 합주 코칭 워크플로 (P1-1 ~ P1-3)**
-   - **P1-1 AI 합주 코칭 (`POST /feedback`)**: 분석 결과 JSON 수치만 근거로 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API를 통해 밴드원 눈높이의 한국어 피드백을 생성하며, `low_coverage` 구간은 신뢰도 낮음으로 자동 분리 안내합니다.
-   - **P1-2 반복 테이크 비교 (`TakeComparisonPanel`)**: 동일 기준곡에 대한 여러 합주 테이크의 템포 편차·MAE·Coverage 추이를 나란히 비교합니다.
-   - **P1-3 구간별 연습 방향 추천 (`PracticeGuidePanel`)**: 구간 플래그 유형(템포/타이밍/복합/저신뢰)에 맞춰 권장 메트로놈 BPM과 단계별 합주 연습법을 제안합니다.
-6. **합성 검증 & 실음원 실험 스위트 (`synth/`, `experiments/`, `tests/`)**
-   - `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해 `SPEC.md` 11장 **T1~T9 검증 게이트 및 API·실험 회귀 테스트(39개)**를 자동 검증합니다.
-   - `experiments/`에 합성 벤치마크(Exp 3·5) 결과 CSV/PNG·스코어카드와 실음원용 Exp 1·2·4 스크립트를 완비했습니다.
+### 1. 템포 흐름과 타이밍 편차의 완전한 분리
+- **템포 변화율**: 4마디 슬라이딩 창 선형회귀(`t_perf = a + r · t_ref`)로  
+  구간별 **Tempo Deviation `(1/r - 1) × 100 (%)`**을 계산합니다.
+- **순수 타이밍 편차**: 원시 시차 `dt(i)`에서 이동 중앙값 추세 `trend(i)`(`odd` 경계 반사 적용)를 제거해  
+  **`δ(i) = dt(i) - trend(i) (ms)`**만 뽑아냅니다.
+
+### 2. 2단계 정렬: DTW 대략 정렬 → ±70ms 정밀 1:1 Onset 매칭
+- **대략 정렬**: `dtw_hop=1024`(≈46ms) 기반 `(13, T)` Chroma + Onset Strength 행렬로  
+  Cosine DTW를 수행합니다. (`use_subseq=true`로 스틱 카운트인·앞 무음 구간 자동 탐색 지원)
+- **정밀 매칭**: `onset_hop=128`(≈5.8ms) 고해상도 Onset을 거리 오름차순 탐욕 1:1 매칭한 뒤,  
+  최장 증가 부분수열(LIS)로 시간 단조성을 보장합니다.
+
+### 3. 문제 구간 자동 마킹 & 신뢰도 경고
+- 전체 및 구간별 **MAE, RMSE, SD, Alignment Coverage**를 산출하고 기준 초과 구간에 플래그를 부여합니다.
+- `timing` (`MAE > 50ms`) · `tempo` (`|Tempo Deviation| > 5%`) · `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시)
+
+### 4. 스튜디오 콘솔 스타일 웹 대시보드 (`web/`)
+- **스튜디오 UI**: 1줄 탑바, 접이식 업로드 드로어, 2+3 에디토리얼 진단 카드(다크 핵심 카드 `Tempo Dev`·`MAE` + 보조 카드 `RMSE`·`SD`·`Coverage`),  
+  로컬 분석 히스토리 드로어, 인터랙티브 Stageshow 인트로·10초 시각 가이드를 제공합니다.
+- **동기 확대(Sync-Zoom)**: 문제 구간 목록이나 연습 가이드 카드를 클릭하면  
+  **템포 그래프와 타이밍 편차 그래프가 해당 마디 범위로 동시에 확대**됩니다.
+
+### 5. 실전 합주 코칭 워크플로 (`P1-1 ~ P1-3`)
+- **P1-1 AI 합주 코칭 (`POST /feedback`)**  
+  분석 결과 JSON 수치만 근거로 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API를 통해  
+  밴드원 눈높이의 한국어 피드백을 생성하며, `low_coverage` 구간은 신뢰도 낮음으로 자동 분리 안내합니다.
+- **P1-2 반복 테이크 비교 (`TakeComparisonPanel`)**  
+  동일 기준곡에 대한 여러 합주 테이크의 템포 편차·MAE·Coverage 추이를 나란히 비교합니다.
+- **P1-3 구간별 연습 방향 추천 (`PracticeGuidePanel`)**  
+  구간 플래그 유형(템포·타이밍·복합·저신뢰)에 맞춰 권장 메트로놈 BPM과 단계별 합주 연습법을 제안합니다.
+
+### 6. 합성 검증 & 실음원 실험 스위트 (`synth/`, `experiments/`, `tests/`)
+- `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해  
+  `SPEC.md` 11장 **T1~T9 검증 게이트 및 API·실험 회귀 테스트(39개)**를 자동 검증합니다.
+- `experiments/`에 합성 벤치마크(Exp 3·5) 결과 CSV/PNG·스코어카드와 실음원용 Exp 1·2·4 스크립트를 완비했습니다.
 
 <details>
 <summary>🎚️ <b>DSP 핵심 파라미터 & 검증 실측 결과 펼쳐보기 (T1~T9 & Exp 3·5)</b></summary>
@@ -107,13 +131,13 @@ flowchart TD
 <br />
 
 | 항목 | 설정 / 실측치 | 비고 |
-|---|---|---|
-| 샘플레이트 / Hop 분리 | `sr=22050`, `onset_hop=128` (≈5.8ms), `dtw_hop=1024` (≈46ms) | 정밀도와 DTW 메모리 예산 균형 |
-| 매칭 반경 / 창 크기 | `match_window_ms=70`, `tempo_win_bars=4`, `trend_win_bars=4` | 4/4 박자 기준, API 요청으로 일부 오버라이드 가능 |
-| 경계 패딩 (`trend_pad_mode`) | `"odd"` 기본값 (`"reflect"` 비교 옵션 유지) | T5(`r=1.05`) 경계 2마디 MAE: `odd=5.35ms` vs `reflect=30.75ms` |
-| 자동 검증 (`pytest`) | **전체 39/39 PASS** (`38 fast + 1 slow T9`) | T1~T9, `/feedback` 보안·프롬프트, 실음원 실험 스크립트 회귀 포함 |
-| 합성 벤치마크 (Exp 3 & 5) | **전 게이트 PASS** ([synthetic_scorecard.md](./experiments/results/synthetic_scorecard.md)) | T4 타격 편차 오차 `0.63ms`, 복합 스트레스(`combined_all_stress`) `MAE=2.63ms` |
-| 3분 WAV API 응답 (T9) | **`7.37초`** (`tempo_dev=-4.76%`, `MAE=6.67ms`, `cov=1.000`) | 30초 목표 대비 약 4배 여유 (`lifespan` 워밍업 적용) |
+| :--- | :--- | :--- |
+| **샘플레이트 / Hop** | `sr=22050`<br />`onset_hop=128` (≈5.8ms)<br />`dtw_hop=1024` (≈46ms) | 고해상도 정밀도와<br />DTW 메모리 예산 균형 |
+| **매칭 반경 / 창 크기** | `match_window_ms=70`<br />`tempo_win_bars=4`<br />`trend_win_bars=4` | 4/4 박자 기준<br />API 요청 시 일부 오버라이드 가능 |
+| **경계 패딩**<br />(`trend_pad_mode`) | `"odd"` 기본값<br />(`"reflect"` 비교 옵션 유지) | T5(`r=1.05`) 경계 2마디 MAE:<br />`odd=5.35ms` vs `reflect=30.75ms` |
+| **자동 검증 (`pytest`)** | **전체 39/39 PASS**<br />(`38 fast + 1 slow T9`) | T1~T9, `/feedback` 보안·프롬프트,<br />실음원 실험 스크립트 회귀 포함 |
+| **합성 벤치마크**<br />(Exp 3 & 5) | **전 게이트 PASS**<br />([synthetic_scorecard.md](./experiments/results/synthetic_scorecard.md)) | T4 타격 편차 오차 `0.63ms`<br />복합 스트레스 `MAE=2.63ms` |
+| **3분 WAV 응답 (T9)** | **`7.37초`**<br />(`tempo_dev=-4.76%`, `MAE=6.67ms`, `cov=1.000`) | 30초 목표 대비 약 4배 여유<br />(`lifespan` 워밍업 적용) |
 
 </details>
 
@@ -122,20 +146,20 @@ flowchart TD
 ## 🎚️ Gear & Instruments — Tech Stack
 
 | Layer | Gear / Library | 선정 이유 |
-|---|---|---|
-| **Audio DSP Engine** | `Python 3.11+`, `librosa`, `NumPy`, `SciPy`, `Pandas`, `SoundFile` | CQT Chroma, 고해상도 Onset 검출, Cosine/Subsequence DTW, 수치 선형회귀를 순수 Python 모듈로 격리 구현 |
-| **Schema & Config** | `Pydantic v2` | 단일 파라미터 소스(`AnalysisConfig`, 비유한값·범위 즉시 검증) 및 엔진·API·프론트 공통 JSON 계약(`AnalyzeResult`) 보장 |
-| **Backend API & LLM** | `FastAPI`, `Uvicorn`, `python-multipart`, `httpx` | 동기 스레드풀 기반 CPU-bound 오디오 분석(`/analyze`), `TemporaryDirectory` 자동 정리, 로컬 Ollama / OpenAI 호환 AI 코칭(`/feedback`) |
-| **Frontend Dashboard** | `React 19`, `TypeScript 5.7`, `Vite 6.2`, `Plotly.js 3.0`, `lucide-react` | `ms`/`%` 정밀 2D 그래프 동기 확대(Zoom), Stageshow 프리뷰, 반복 테이크 비교·연습 가이드·AI 코칭 UI |
-| **Tooling & QA** | `uv`, `pytest`, `httpx`, `Ruff`, `Matplotlib` | 크로스플랫폼 락파일(`uv.lock`) 기반 초고속 환경 재현, T1~T9 수치 회귀 테스트 및 코드 스타일 통일 |
+| :--- | :--- | :--- |
+| **Audio DSP Engine** | `Python 3.11+`, `librosa`<br />`NumPy`, `SciPy`, `Pandas`, `SoundFile` | CQT Chroma, 고해상도 Onset 검출, Cosine/Subseq DTW,<br />수치 선형회귀를 순수 Python 모듈로 완전 격리 구현 |
+| **Schema & Config** | `Pydantic v2` | 단일 파라미터 소스(`AnalysisConfig`, 비유한값·범위 즉시 검증) 및<br />엔진·API·프론트 공통 JSON 계약(`AnalyzeResult`) 보장 |
+| **Backend API & LLM** | `FastAPI`, `Uvicorn`<br />`python-multipart`, `httpx` | 동기 스레드풀 기반 CPU-bound 오디오 분석(`/analyze`),<br />`TemporaryDirectory` 자동 정리, 로컬 Ollama / OpenAI 호환 코칭(`/feedback`) |
+| **Frontend Dashboard** | `React 19`, `TypeScript 5.7`, `Vite 6.2`<br />`Plotly.js 3.0`, `lucide-react` | `ms`/`%` 정밀 2D 그래프 동기 확대(Zoom), Stageshow 프리뷰,<br />반복 테이크 비교·연습 가이드·AI 코칭 UI |
+| **Tooling & QA** | `uv`, `pytest`, `httpx`<br />`Ruff`, `Matplotlib` | 크로스플랫폼 락파일(`uv.lock`) 기반 초고속 환경 재현,<br />T1~T9 수치 회귀 테스트 및 코드 스타일 통일 |
 
 ---
 
 ## 🥁 Soundcheck — Getting Started
 
 ### Prerequisites
-- **[uv](https://docs.astral.sh/uv/)** (Python 3.11+ 자동 다운로드 및 `.venv` 관리)
-- **Node.js 20+** (`web/` 대시보드 실행용)
+- **[uv](https://docs.astral.sh/uv/)** — Python 3.11+ 자동 다운로드 및 `.venv` 관리
+- **Node.js 20+** — `web/` 대시보드 실행용
 
 ### 1. 클론 및 Python 환경 동기화
 ```bash
@@ -146,7 +170,8 @@ uv sync
 
 ### 2. 데모용 합성 WAV 생성 (1초 소요)
 > 오디오 바이너리(`*.wav`, `*.mp3`)는 저장소 경량화를 위해 Git에 포함하지 않습니다.  
-> 아래 한 줄로 템포 저하(9~16마디)와 타이밍 이탈(4~6마디 ±55~60ms)이 포함된 데모 WAV 한 쌍을 즉시 생성할 수 있습니다.
+> 아래 한 줄로 템포 저하(9~16마디)와 타이밍 이탈(4~6마디 ±55~60ms)이 포함된  
+> 데모 WAV 한 쌍을 즉시 생성할 수 있습니다.
 
 ```bash
 uv run python -m synth.generate
@@ -167,7 +192,8 @@ cd web
 npm install
 npm run dev
 ```
-브라우저에서 **`http://localhost:5173`**을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면 템포/타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
+브라우저에서 **`http://localhost:5173`**을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면  
+템포·타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
 
 ### 4. (선택) 로컬 Ollama AI 코칭 연결
 ```bash
@@ -201,10 +227,10 @@ cd web && npm run build
 <br />
 
 | Method | Endpoint | 설명 |
-|---|---|---|
+| :---: | :--- | :--- |
 | `GET` | `/health` | 서버 상태 확인 → `{"ok": true}` |
-| `POST` | `/analyze` | `multipart/form-data`: `reference`(file), `performance`(file), 선택 필드(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드) → `AnalyzeResult` JSON 반환 (오류 시 `HTTP 400`) |
-| `POST` | `/feedback` | `AnalyzeResult` JSON 입력 → 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API로 밴드 합주용 한국어 코칭 리포트 생성 (`low_coverage` 구간 자동 분리, 입력 수치 외 창작 금지) |
+| `POST` | `/analyze` | **입력**: `multipart/form-data` — `reference`, `performance`, 선택 옵션(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드)<br />**출력**: `AnalyzeResult` JSON 반환 (검증·디코딩 오류 시 `HTTP 400`) |
+| `POST` | `/feedback` | **입력**: `AnalyzeResult` JSON<br />**출력**: 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API 기반 한국어 코칭 리포트<br />(`low_coverage` 구간 자동 분리, 입력 수치 외 창작 금지) |
 
 </details>
 
@@ -241,7 +267,7 @@ BandSync_AI/
 ├── tests/                        # pytest 자동 검증 스위트 (T1~T9 + /feedback + 실험·엣지케이스)
 ├── experiments/                  # SPEC §12 실험 스크립트 (Exp 1~5, annotations.py) 및 results/ 아카이브
 ├── docs/
-│   ├── assets/                   # README 대시보드 및 Stageshow 프리뷰 이미지
+│   ├── assets/                   # README 실 대시보드 데모 GIF (demo.gif)
 │   ├── decisions.md              # SPEC 14장 미정 사항 실험 근거 및 확정 로그
 │   └── fixtures/
 │       └── sample_analyze.json   # 대시보드 데모·계약 검증용 샘플 JSON
