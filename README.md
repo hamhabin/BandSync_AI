@@ -50,30 +50,33 @@
 
 ```mermaid
 flowchart LR
-    subgraph Input["Audio Input (WAV / MP3)"]
+    subgraph IN["Audio Input"]
+        direction TB
         R["Reference Track"]
-        P["Band Mix Recording"]
+        P["Band Mix"]
     end
 
-    subgraph Engine["Pure Python DSP Engine (engine/)"]
-        PRE["1. Preprocess (22050Hz, Mono, Peak Norm, Trim / Range)"]
-        FEAT["2. Features (Onset 128 hop, Chroma + Strength 1024 hop, Beats)"]
-        DTW["3. Coarse Align (13xT Cosine DTW / Subseq Count-in)"]
-        MATCH["4. Precision Match (±70ms Greedy 1:1 + LIS Monotonic)"]
-        SEP["5. Separation (4-Bar OLS Tempo r + Odd Median Trend -> delta)"]
-        MET["6. Metrics & Flags (MAE, RMSE, SD, Coverage)"]
-        PRE --> FEAT --> DTW --> MATCH --> SEP --> MET
+    subgraph DSP["DSP Engine (engine/)"]
+        direction LR
+        F["1. Preprocess & Features"]
+        A["2. Cosine / Subseq DTW"]
+        M["3. ±70ms 1:1 + LIS"]
+        T["4. Tempo r / δ Separation"]
+        F --> A --> M --> T
     end
 
-    subgraph Serving["API & Dashboard"]
-        API["FastAPI (/health, /analyze)"]
-        WEB["React 19 + TypeScript + Plotly.js"]
-        API -->|"Validated JSON (AnalyzeResult)"| WEB
+    subgraph APP["API & Studio Dashboard"]
+        direction TB
+        API["FastAPI (/analyze, /feedback)"]
+        WEB["React 19 + Plotly Dashboard"]
+        LLM["Ollama / OpenAI Coach"]
+        API --> WEB
+        API <--> LLM
     end
 
-    R --> PRE
-    P --> PRE
-    MET --> API
+    R --> F
+    P --> F
+    T --> API
 ```
 
 ---
@@ -90,13 +93,18 @@ flowchart LR
    - 전체 및 구간별 **MAE, RMSE, SD, Alignment Coverage**를 산출하고 기준 초과 구간에 플래그를 자동 부여합니다.
    - `timing` (`MAE > 50ms`), `tempo` (`|Tempo Deviation| > 5%`), `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시).
 4. **스튜디오 콘솔 스타일 웹 대시보드 (`web/`)**
-   - 요약 카드, 템포 변화 라인 차트(`0%`, `±5%` 기준선), 타이밍 편차 `δ` 산점도(`±50ms` 기준선 및 문제 구간 배경 음영)를 한 화면에 제공합니다.
-   - 문제 구간 목록의 항목을 클릭하면 **템포 그래프와 타이밍 편차 그래프가 해당 마디 범위로 동기 확대(Zoom)**됩니다.
-5. **외부 음원 없이 재현 가능한 합성 검증 스위트 (`synth/`, `tests/`)**
-   - `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해 `SPEC.md` 11장 **T1~T9 검증 게이트(22개 테스트)**를 자동 검증합니다.
+   - 1줄 스튜디오 탑바, 접이식 업로드 드로어, 2+3 에디토리얼 진단 카드(다크 핵심 카드 `Tempo Dev`·`MAE` + 보조 카드 `RMSE`·`SD`·`Coverage`), 로컬 분석 히스토리 드로어, 인터랙티브 Stageshow 인트로·10초 시각 가이드를 제공합니다.
+   - 문제 구간 목록이나 연습 가이드 카드를 클릭하면 **템포 그래프와 타이밍 편차 그래프가 해당 마디 범위로 동기 확대(Zoom)**됩니다.
+5. **실전 합주 코칭 워크플로 (P1-1 ~ P1-3)**
+   - **P1-1 AI 합주 코칭 (`POST /feedback`)**: 분석 결과 JSON 수치만 근거로 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API를 통해 밴드원 눈높이의 한국어 피드백을 생성하며, `low_coverage` 구간은 신뢰도 낮음으로 자동 분리 안내합니다.
+   - **P1-2 반복 테이크 비교 (`TakeComparisonPanel`)**: 동일 기준곡에 대한 여러 합주 테이크의 템포 편차·MAE·Coverage 추이를 나란히 비교합니다.
+   - **P1-3 구간별 연습 방향 추천 (`PracticeGuidePanel`)**: 구간 플래그 유형(템포/타이밍/복합/저신뢰)에 맞춰 권장 메트로놈 BPM과 단계별 합주 연습법을 제안합니다.
+6. **합성 검증 & 실음원 실험 스위트 (`synth/`, `experiments/`, `tests/`)**
+   - `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해 `SPEC.md` 11장 **T1~T9 검증 게이트 및 API·실험 회귀 테스트(39개)**를 자동 검증합니다.
+   - `experiments/`에 합성 벤치마크(Exp 3·5) 결과 CSV/PNG·스코어카드와 실음원용 Exp 1·2·4 스크립트를 완비했습니다.
 
 <details>
-<summary>🎚️ <b>DSP 핵심 파라미터 & 검증 실측 결과 펼쳐보기 (T1~T9)</b></summary>
+<summary>🎚️ <b>DSP 핵심 파라미터 & 검증 실측 결과 펼쳐보기 (T1~T9 & Exp 3·5)</b></summary>
 
 <br />
 
@@ -105,7 +113,8 @@ flowchart LR
 | 샘플레이트 / Hop 분리 | `sr=22050`, `onset_hop=128` (≈5.8ms), `dtw_hop=1024` (≈46ms) | 정밀도와 DTW 메모리 예산 균형 |
 | 매칭 반경 / 창 크기 | `match_window_ms=70`, `tempo_win_bars=4`, `trend_win_bars=4` | 4/4 박자 기준, API 요청으로 일부 오버라이드 가능 |
 | 경계 패딩 (`trend_pad_mode`) | `"odd"` 기본값 (`"reflect"` 비교 옵션 유지) | T5(`r=1.05`) 경계 2마디 MAE: `odd=5.35ms` vs `reflect=30.75ms` |
-| 자동 검증 (`pytest`) | **T1~T9 전체 22/22 PASS** | T1 동일음원, T2~T3 템포, T4 ±40ms 타격, T5 경계, T6 카운트인, T7 교란, T8 16분음표 1:1 |
+| 자동 검증 (`pytest`) | **전체 39/39 PASS** (`38 fast + 1 slow T9`) | T1~T9, `/feedback` 보안·프롬프트, 실음원 실험 스크립트 회귀 포함 |
+| 합성 벤치마크 (Exp 3 & 5) | **전 게이트 PASS** ([synthetic_scorecard.md](./experiments/results/synthetic_scorecard.md)) | T4 타격 편차 오차 `0.63ms`, 복합 스트레스(`combined_all_stress`) `MAE=2.63ms` |
 | 3분 WAV API 응답 (T9) | **`7.37초`** (`tempo_dev=-4.76%`, `MAE=6.67ms`, `cov=1.000`) | 30초 목표 대비 약 4배 여유 (`lifespan` 워밍업 적용) |
 
 </details>
@@ -118,8 +127,8 @@ flowchart LR
 |---|---|---|
 | **Audio DSP Engine** | `Python 3.11+`, `librosa`, `NumPy`, `SciPy`, `Pandas`, `SoundFile` | CQT Chroma, 고해상도 Onset 검출, Cosine/Subsequence DTW, 수치 선형회귀를 순수 Python 모듈로 격리 구현 |
 | **Schema & Config** | `Pydantic v2` | 단일 파라미터 소스(`AnalysisConfig`, 비유한값·범위 즉시 검증) 및 엔진·API·프론트 공통 JSON 계약(`AnalyzeResult`) 보장 |
-| **Backend API** | `FastAPI`, `Uvicorn`, `python-multipart` | 동기 스레드풀 기반 CPU-bound 오디오 분석 처리, `TemporaryDirectory` 임시파일 자동 정리, OpenAPI 검증 |
-| **Frontend Dashboard** | `React 19`, `TypeScript 5.7`, `Vite 6.2`, `Plotly.js 3.0` | `ms`/`%` 단위 정밀 2D 그래프, 기준선·음영·양 차트 동기 확대(Zoom), `AnalyzeResult` 1:1 타입 안정성 |
+| **Backend API & LLM** | `FastAPI`, `Uvicorn`, `python-multipart`, `httpx` | 동기 스레드풀 기반 CPU-bound 오디오 분석(`/analyze`), `TemporaryDirectory` 자동 정리, 로컬 Ollama / OpenAI 호환 AI 코칭(`/feedback`) |
+| **Frontend Dashboard** | `React 19`, `TypeScript 5.7`, `Vite 6.2`, `Plotly.js 3.0`, `lucide-react` | `ms`/`%` 정밀 2D 그래프 동기 확대(Zoom), Stageshow 프리뷰, 반복 테이크 비교·연습 가이드·AI 코칭 UI |
 | **Tooling & QA** | `uv`, `pytest`, `httpx`, `Ruff`, `Matplotlib` | 크로스플랫폼 락파일(`uv.lock`) 기반 초고속 환경 재현, T1~T9 수치 회귀 테스트 및 코드 스타일 통일 |
 
 ---
@@ -162,31 +171,42 @@ npm run dev
 ```
 브라우저에서 **`http://localhost:5173`**을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면 템포/타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
 
-### 4. 단독 CLI & 테스트 검증
+### 4. (선택) 로컬 Ollama AI 코칭 연결
+```bash
+# 로컬 Ollama 모델 다운로드 (기본값: exaone3.5:2.4b)
+ollama pull exaone3.5:2.4b
+# OpenAI 등 외부 프로바이더 사용 시 .env.example을 참고해 .env에 키 설정
+```
+
+### 5. 단독 CLI · 실험 · 테스트 검증
 ```bash
 # 분석 엔진 단독 CLI 실행 (서버 없이 JSON 출력)
 uv run python -m engine.pipeline data/synth/demo_ref.wav data/synth/demo_perf.wav
 
-# 빠른 테스트 (T1~T8 + 계약·경계값 회귀 테스트)
+# 합성 벤치마크 실험 실행 (Exp 3 & Exp 5 CSV/PNG 생성)
+uv run python -m experiments.run_synthetic
+
+# 빠른 테스트 (T1~T8 + /feedback + 실험 스크립트 회귀)
 uv run pytest -m "not slow" -v
 
 # 전체 테스트 (T9 3분 WAV 30초 성능 테스트 포함)
 uv run pytest -v
 
-# 린트 & 프론트 타입체크
+# 린트 & 프론트 타입체크·빌드
 uv run ruff check .
 cd web && npm run build
 ```
 
 <details>
-<summary>📡 <b>API 엔드포인트 요약 펼쳐보기 (<code>api/main.py</code>)</b></summary>
+<summary>📡 <b>API 엔드포인트 요약 펼쳐보기 (<code>api/main.py</code>, <code>api/feedback.py</code>)</b></summary>
 
 <br />
 
 | Method | Endpoint | 설명 |
 |---|---|---|
 | `GET` | `/health` | 서버 상태 확인 → `{"ok": true}` |
-| `POST` | `/analyze` | `multipart/form-data`: `reference`(file), `performance`(file), 선택 필드(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드) → `AnalyzeResult` JSON 반환 (빈 파일·디코딩 실패·비유한/잘못된 범위 및 파라미터 시 `HTTP 400` + 사유 메시지) |
+| `POST` | `/analyze` | `multipart/form-data`: `reference`(file), `performance`(file), 선택 필드(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드) → `AnalyzeResult` JSON 반환 (오류 시 `HTTP 400`) |
+| `POST` | `/feedback` | `AnalyzeResult` JSON 입력 → 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API로 밴드 합주용 한국어 코칭 리포트 생성 (`low_coverage` 구간 자동 분리, 입력 수치 외 창작 금지) |
 
 </details>
 
@@ -211,15 +231,19 @@ BandSync_AI/
 │   ├── samples.py                # 프로시저럴 킥·스네어·하이햇·코드·카운트인 합성
 │   └── generate.py               # 타입 A·B, 공통 교란, truth.json 생성 및 CLI
 ├── api/                          # FastAPI 백엔드 서버
-│   └── main.py                   # /health, /analyze, CORS, lifespan 워밍업, 임시파일 정리
+│   ├── main.py                   # /health, /analyze, /feedback, CORS, lifespan 워밍업, 임시파일 정리
+│   └── feedback.py               # P1-1 LLM 코칭 프롬프트 빌더 및 Ollama/OpenAI 호환 클라이언트
 ├── web/                          # Vite + React 19 + TypeScript + Plotly.js 대시보드
 │   └── src/
-│       ├── components/           # UploadPanel, SummaryCards, TempoChart, TimingChart, SectionList 등
-│       ├── lib/                  # api.ts, analysis.ts
+│       ├── components/           # UploadPanel, SummaryCards, TempoChart, TimingChart, SectionList,
+│       │                         # FeedbackPanel, TakeComparisonPanel, PracticeGuidePanel, HistoryDrawer 등
+│       ├── stageshow/            # 인터랙티브 인트로·벤토·10초 가이드 프리뷰 컴포넌트
+│       ├── lib/                  # api.ts, analysis.ts, history.ts, practice.ts
 │       └── types/                # analyze.ts (engine/schema.py 1:1 매핑)
-├── tests/                        # pytest 자동 검증 스위트 (T1~T9 + 계약/엣지케이스)
-├── experiments/                  # 실험 스크립트 및 결과 아카이브 (SPEC §12)
+├── tests/                        # pytest 자동 검증 스위트 (T1~T9 + /feedback + 실험·엣지케이스)
+├── experiments/                  # SPEC §12 실험 스크립트 (Exp 1~5, annotations.py) 및 results/ 아카이브
 ├── docs/
+│   ├── assets/                   # README 대시보드 및 Stageshow 프리뷰 이미지
 │   ├── decisions.md              # SPEC 14장 미정 사항 실험 근거 및 확정 로그
 │   └── fixtures/
 │       └── sample_analyze.json   # 대시보드 데모·계약 검증용 샘플 JSON
