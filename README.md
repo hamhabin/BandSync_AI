@@ -22,8 +22,13 @@
 <br />
 
 <!-- Demo / Screenshot Slot -->
-> 🎧 **Dashboard Preview**  
-> `[작성 필요: 대시보드 실제 실행 스크린샷 또는 시연 GIF 삽입 (예: docs/assets/demo.png)]`
+<p align="center">
+  <img src="docs/assets/preview_dashboard.png" alt="BandSync AI Dashboard Preview" width="880" />
+</p>
+<p align="center">
+  <img src="docs/assets/preview_hero.png" alt="BandSync AI Interactive Sync-Zoom Showcase" width="435" />
+  <img src="docs/assets/preview_bento.png" alt="BandSync AI Signal Architecture Bento" width="435" />
+</p>
 
 </div>
 
