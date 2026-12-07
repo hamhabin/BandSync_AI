@@ -202,7 +202,9 @@ uv run uvicorn api.main:app --reload --port 8000
 > 🪟 **Windows — `Engine warmup failed: ... DLL load failed while importing soxr_ext`**  
 > 스마트 앱 컨트롤이 librosa 의존 모듈 `soxr_ext.pyd`를 차단한 경우로, 이 상태에서는 분석도 실패합니다.  
 > **Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정 → 끄기** 후 서버를 다시 실행하세요.  
-> (한 번 끄면 Windows 초기화 전까지 다시 켤 수 없습니다. Defender 백신·방화벽 등 다른 보안 기능은 유지됩니다.)
+> (최신 Windows 11(2026년 4월 업데이트 KB5083769 이후)에서는 같은 메뉴에서 다시 켤 수 있습니다.  
+> 이전 버전이거나 선택적 진단 데이터가 꺼져 있으면 다시 켤 때 Windows 초기화가 필요할 수 있습니다.  
+> Defender 백신·방화벽 등 다른 보안 기능은 유지됩니다.)
 
 ```bash
 # Terminal 2 — React Dashboard (http://localhost:5173)
