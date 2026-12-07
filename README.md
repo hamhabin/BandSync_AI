@@ -91,9 +91,9 @@ flowchart TD
 
 ### 1. 템포 흐름과 타이밍 편차의 완전한 분리
 - **템포 변화율**: 4마디 슬라이딩 창 선형회귀(`t_perf = a + r · t_ref`)로  
-  구간별 **Tempo Deviation `(1/r - 1) × 100 (%)`**을 계산합니다.
+  구간별 **Tempo Deviation** `(1/r - 1) × 100 (%)`을 계산합니다.
 - **순수 타이밍 편차**: 원시 시차 `dt(i)`에서 이동 중앙값 추세 `trend(i)`(`odd` 경계 반사 적용)를 제거해  
-  **`δ(i) = dt(i) - trend(i) (ms)`**만 뽑아냅니다.
+  순수 편차 `δ(i) = dt(i) - trend(i) (ms)`만 뽑아냅니다.
 
 ### 2. 2단계 정렬: DTW 대략 정렬 → ±70ms 정밀 1:1 Onset 매칭
 - **대략 정렬**: `dtw_hop=1024`(≈46ms) 기반 `(13, T)` Chroma + Onset Strength 행렬로  
@@ -161,6 +161,9 @@ flowchart TD
 - **[uv](https://docs.astral.sh/uv/)** — Python 3.11+ 자동 다운로드 및 `.venv` 관리
 - **Node.js 20+** — `web/` 대시보드 실행용
 
+> 🪟 **Windows 11 사용자**: **스마트 앱 컨트롤**이 켜져 있으면 서명 없는 실행 파일·모듈이 차단될 수 있습니다.  
+> 실행 중 `os error 4551`이나 `DLL load failed` 에러가 나면 아래 **3번**의 안내를 참고하세요. ([#1](https://github.com/AnHyunJun-michael/BandSync_AI/issues/1))
+
 ### 1. 클론 및 Python 환경 동기화
 ```bash
 git clone https://github.com/AnHyunJun-michael/BandSync_AI.git
@@ -170,7 +173,7 @@ uv sync
 
 ### 2. 데모용 합성 WAV 생성 (1초 소요)
 > 오디오 바이너리(`*.wav`, `*.mp3`)는 저장소 경량화를 위해 Git에 포함하지 않습니다.  
-> 아래 한 줄로 템포 저하(9~16마디)와 타이밍 이탈(4~6마디 ±55~60ms)이 포함된  
+> 아래 한 줄로 템포 저하(9–16마디)와 타이밍 이탈(4–6마디 ±55–60ms)이 포함된  
 > 데모 WAV 한 쌍을 즉시 생성할 수 있습니다.
 
 ```bash
@@ -186,13 +189,28 @@ uv run python -m synth.generate
 ```bash
 # Terminal 1 — FastAPI Backend (http://localhost:8000)
 uv run uvicorn api.main:app --reload --port 8000
+```
+`INFO: Application startup complete.`가 출력되면 준비 완료입니다. 이후 커서만 깜빡이는 것은 요청 대기 상태이니 터미널을 그대로 두세요.  
+(시작 시 엔진 워밍업 중 출력되는 `UserWarning: n_fft=1024 is too large ...` 경고는 무시해도 됩니다.)
 
+> 🪟 **Windows — `Failed to spawn: uvicorn` (os error 4551)**  
+> 스마트 앱 컨트롤이 `.venv\Scripts\uvicorn.exe`를 차단한 경우입니다. **python 모듈 방식**으로 실행하세요.
+> ```bash
+> uv run python -m uvicorn api.main:app --reload --port 8000
+> ```
+>
+> 🪟 **Windows — `Engine warmup failed: ... DLL load failed while importing soxr_ext`**  
+> 스마트 앱 컨트롤이 librosa 의존 모듈 `soxr_ext.pyd`를 차단한 경우로, 이 상태에서는 분석도 실패합니다.  
+> **Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정 → 끄기** 후 서버를 다시 실행하세요.  
+> (한 번 끄면 Windows 초기화 전까지 다시 켤 수 없습니다. Defender 백신·방화벽 등 다른 보안 기능은 유지됩니다.)
+
+```bash
 # Terminal 2 — React Dashboard (http://localhost:5173)
 cd web
 npm install
 npm run dev
 ```
-브라우저에서 **`http://localhost:5173`**을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면  
+브라우저에서 `http://localhost:5173`을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면  
 템포·타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
 
 ### 4. (선택) 로컬 Ollama AI 코칭 연결
@@ -220,6 +238,7 @@ uv run pytest -v
 uv run ruff check .
 cd web && npm run build
 ```
+> 🪟 **Windows**: `pytest`, `ruff`도 `os error 4551`로 차단되면 `uv run python -m pytest -v`, `uv run python -m ruff check .`처럼 실행하세요.
 
 <details>
 <summary>📡 <b>API 엔드포인트 요약 펼쳐보기 (<code>api/main.py</code>, <code>api/feedback.py</code>)</b></summary>
