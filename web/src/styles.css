@@ -2581,6 +2581,22 @@ code:not(:where(.ss-stage *)) {
   font-weight: 700;
 }
 
+/* Issue #7: chart x-axis unit toggle (마디 | 시간) */
+.axis-unit-toggle {
+  align-items: center;
+}
+
+.axis-unit-label {
+  padding: 0 8px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.axis-unit-toggle .filter-btn {
+  padding: 4px 12px;
+}
+
 .section-cards-list {
   display: flex;
   flex-direction: column;

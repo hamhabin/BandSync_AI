@@ -12,8 +12,10 @@ import {
   mergeIntervals,
   sectionKey,
 } from "../lib/analysis";
+import type { XAxisUnit } from "../lib/axisUnit";
 import {
-  buildAdaptiveBarAxis,
+  buildChartXAxis,
+  formatBarClockLabel,
   getChartPalette,
   getTooltipCardStyle,
 } from "../lib/chartTheme";
@@ -28,6 +30,8 @@ interface TempoChartProps {
   onXRangeChange: (range: [number, number] | null) => void;
   scrubX?: number | null;
   onScrubXChange?: (x: number | null) => void;
+  /** Issue #7: x-axis display unit shared by both charts (default "bar"). */
+  xUnit?: XAxisUnit;
 }
 
 export function TempoChart({
@@ -37,6 +41,7 @@ export function TempoChart({
   onXRangeChange,
   scrubX = null,
   onScrubXChange,
+  xUnit = "bar",
 }: TempoChartProps) {
   const { theme } = useTheme();
   const palette = useMemo(() => getChartPalette(theme), [theme]);
@@ -163,27 +168,32 @@ export function TempoChart({
       line: { width: 0 },
     });
 
-    // Adaptive bar-based vertical guide lines & x-axis ticks (works for any song length)
+    // Bar guide lines + x-axis ticks in the chosen unit (Issue #7: 마디 | 시간)
     const viewRange = xRange ?? fullBounds;
-    const barAxis = buildAdaptiveBarAxis(result.bars, viewRange, refOrigin);
-    if (barAxis) {
-      for (const lb of barAxis.lineBars) {
-        shapes.push({
-          type: "line",
-          xref: "x",
-          yref: "paper",
-          x0: lb.x,
-          x1: lb.x,
-          y0: 0,
-          y1: 1,
-          layer: "below",
-          line: {
-            color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
-            width: lb.isPhrase ? 1.2 : 0.9,
-            dash: lb.isPhrase ? "solid" : "dot",
-          },
-        });
-      }
+    const xAxis = buildChartXAxis({
+      bars: result.bars,
+      viewRange,
+      fullBounds,
+      refOrigin,
+      unit: xUnit,
+      palette,
+    });
+    for (const lb of xAxis.lineBars) {
+      shapes.push({
+        type: "line",
+        xref: "x",
+        yref: "paper",
+        x0: lb.x,
+        x1: lb.x,
+        y0: 0,
+        y1: 1,
+        layer: "below",
+        line: {
+          color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
+          width: lb.isPhrase ? 1.2 : 0.9,
+          dash: lb.isPhrase ? "solid" : "dot",
+        },
+      });
     }
 
     // 0% reference line
@@ -291,34 +301,9 @@ export function TempoChart({
       }
     );
 
-    const xAxisBase = barAxis
-      ? {
-          tickmode: "array" as const,
-          tickvals: barAxis.tickvals,
-          ticktext: barAxis.ticktext,
-          showgrid: false,
-          tickfont: { size: 11, color: palette.barLabelStrong },
-          title: {
-            text:
-              refOrigin > 0
-                ? `마디 (원본 시작 ${formatClock(refOrigin, true)})`
-                : "마디 (기준 시각)",
-            standoff: 10,
-          },
-        }
-      : {
-          gridcolor: palette.grid,
-          title: {
-            text:
-              refOrigin > 0
-                ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
-                : "기준 음원 시각 (초)",
-          },
-        };
-
     return {
       height: 292,
-      margin: { t: 18, r: 22, b: barAxis ? 68 : 48, l: 64 },
+      margin: { t: 18, r: 22, b: xAxis.marginBottom, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: palette.plotBg,
       font: {
@@ -334,7 +319,7 @@ export function TempoChart({
       showlegend: false,
       hovermode: "closest",
       xaxis: {
-        ...xAxisBase,
+        ...xAxis.axis,
         zeroline: false,
       },
       yaxis: {
@@ -346,12 +331,20 @@ export function TempoChart({
       shapes,
       annotations,
     };
-  }, [result, selectedSection, flagTempoPct, xRange, fullBounds, refOrigin, palette]);
+  }, [result, selectedSection, flagTempoPct, xRange, fullBounds, refOrigin, palette, xUnit]);
 
   const hoveredTempoPoint = useMemo(() => {
     if (!hoverInfo || hoverInfo.traceIndex !== 0) return null;
     return result.tempo[hoverInfo.pointIndex] ?? null;
   }, [hoverInfo, result.tempo]);
+
+  // Window start/end (sec) from bar boundaries, for "8–11마디 · 0:14" style labels
+  const hoveredWindowRange = useMemo<[number, number] | null>(() => {
+    if (!hoveredTempoPoint) return null;
+    const startBar = result.bars.find((b) => b.bar === hoveredTempoPoint.bar_start);
+    const endBar = result.bars.find((b) => b.bar === hoveredTempoPoint.bar_end);
+    return startBar && endBar ? [startBar.ref_start, endBar.ref_end] : null;
+  }, [hoveredTempoPoint, result.bars]);
 
   const tooltipOverlay =
     hoverInfo && hoveredTempoPoint ? (
@@ -362,7 +355,11 @@ export function TempoChart({
       >
         <div className="chart-tooltip-head">
           <span className="chart-tooltip-title">
-            {hoveredTempoPoint.bar_start}–{hoveredTempoPoint.bar_end}마디
+            {formatBarClockLabel(
+              `${hoveredTempoPoint.bar_start}–${hoveredTempoPoint.bar_end}`,
+              hoveredWindowRange?.[0] ?? hoveredTempoPoint.ref_center_sec,
+              refOrigin
+            )}
           </span>
           <span
             className={`pill ${
@@ -395,10 +392,9 @@ export function TempoChart({
         </div>
         <div className="chart-tooltip-meta">
           <span>
-            기준 시각 {formatSec(hoveredTempoPoint.ref_center_sec)}
-            {refOrigin > 0
-              ? ` (${formatClock(refOrigin + hoveredTempoPoint.ref_center_sec, true)})`
-              : ""}
+            {hoveredWindowRange
+              ? `구간 ${formatClock(refOrigin + hoveredWindowRange[0])} ~ ${formatClock(refOrigin + hoveredWindowRange[1])}`
+              : `기준 시각 ${formatClock(refOrigin + hoveredTempoPoint.ref_center_sec, true)}`}
           </span>
           <span>
             {(() => {

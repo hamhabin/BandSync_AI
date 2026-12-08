@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Annotations, Data, Layout, Shape } from "plotly.js";
 import {
   describeSixteenthRatio,
+  findBarAtTime,
   formatClock,
   formatMs,
   formatSec,
@@ -12,8 +13,10 @@ import {
   mergeIntervals,
   sectionKey,
 } from "../lib/analysis";
+import type { XAxisUnit } from "../lib/axisUnit";
 import {
-  buildAdaptiveBarAxis,
+  buildChartXAxis,
+  formatBarClockLabel,
   getChartPalette,
   getTooltipCardStyle,
 } from "../lib/chartTheme";
@@ -28,6 +31,8 @@ interface TimingChartProps {
   onXRangeChange: (range: [number, number] | null) => void;
   scrubX?: number | null;
   onScrubXChange?: (x: number | null) => void;
+  /** Issue #7: x-axis display unit shared by both charts (default "bar"). */
+  xUnit?: XAxisUnit;
 }
 
 export function TimingChart({
@@ -37,6 +42,7 @@ export function TimingChart({
   onXRangeChange,
   scrubX = null,
   onScrubXChange,
+  xUnit = "bar",
 }: TimingChartProps) {
   const { theme } = useTheme();
   const palette = useMemo(() => getChartPalette(theme), [theme]);
@@ -240,27 +246,32 @@ export function TimingChart({
       line: { width: 0 },
     });
 
-    // Adaptive bar-based vertical guide lines & x-axis ticks
+    // Bar guide lines + x-axis ticks in the chosen unit (Issue #7: 마디 | 시간)
     const viewRange = xRange ?? fullBounds;
-    const barAxis = buildAdaptiveBarAxis(result.bars, viewRange, refOrigin);
-    if (barAxis) {
-      for (const lb of barAxis.lineBars) {
-        shapes.push({
-          type: "line",
-          xref: "x",
-          yref: "paper",
-          x0: lb.x,
-          x1: lb.x,
-          y0: 0,
-          y1: 1,
-          layer: "below",
-          line: {
-            color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
-            width: lb.isPhrase ? 1.2 : 0.9,
-            dash: lb.isPhrase ? "solid" : "dot",
-          },
-        });
-      }
+    const xAxis = buildChartXAxis({
+      bars: result.bars,
+      viewRange,
+      fullBounds,
+      refOrigin,
+      unit: xUnit,
+      palette,
+    });
+    for (const lb of xAxis.lineBars) {
+      shapes.push({
+        type: "line",
+        xref: "x",
+        yref: "paper",
+        x0: lb.x,
+        x1: lb.x,
+        y0: 0,
+        y1: 1,
+        layer: "below",
+        line: {
+          color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
+          width: lb.isPhrase ? 1.2 : 0.9,
+          dash: lb.isPhrase ? "solid" : "dot",
+        },
+      });
     }
 
     // 0ms neutral line
@@ -360,34 +371,9 @@ export function TimingChart({
       }
     );
 
-    const xAxisBase = barAxis
-      ? {
-          tickmode: "array" as const,
-          tickvals: barAxis.tickvals,
-          ticktext: barAxis.ticktext,
-          showgrid: false,
-          tickfont: { size: 11, color: palette.barLabelStrong },
-          title: {
-            text:
-              refOrigin > 0
-                ? `마디 (원본 시작 ${formatClock(refOrigin, true)})`
-                : "마디 (기준 시각)",
-            standoff: 10,
-          },
-        }
-      : {
-          gridcolor: palette.grid,
-          title: {
-            text:
-              refOrigin > 0
-                ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
-                : "기준 음원 시각 (초)",
-          },
-        };
-
     return {
       height: 334,
-      margin: { t: 48, r: 22, b: barAxis ? 68 : 48, l: 64 },
+      margin: { t: 48, r: 22, b: xAxis.marginBottom, l: 64 },
       paper_bgcolor: "transparent",
       plot_bgcolor: palette.plotBg,
       font: {
@@ -408,7 +394,7 @@ export function TimingChart({
       },
       hovermode: "closest",
       xaxis: {
-        ...xAxisBase,
+        ...xAxis.axis,
         zeroline: false,
       },
       yaxis: {
@@ -420,7 +406,7 @@ export function TimingChart({
       shapes,
       annotations,
     };
-  }, [result, selectedSection, flagDeltaMs, maxAbsDelta, xRange, fullBounds, refOrigin, palette]);
+  }, [result, selectedSection, flagDeltaMs, maxAbsDelta, xRange, fullBounds, refOrigin, palette, xUnit]);
 
   const tooltipOverlay = (() => {
     if (!hoverInfo) return null;
@@ -435,7 +421,15 @@ export function TimingChart({
           role="status"
         >
           <div className="chart-tooltip-head">
-            <span className="chart-tooltip-title">미매칭 박자</span>
+            <span className="chart-tooltip-title">
+              미매칭 박자 ·{" "}
+              {formatBarClockLabel(
+                findBarAtTime(result.bars, tUnmatched)?.bar ?? null,
+                tUnmatched,
+                refOrigin,
+                true
+              )}
+            </span>
             <span className="pill pill-outline">비교 제외</span>
           </div>
           <div className="chart-tooltip-meta">
@@ -462,7 +456,9 @@ export function TimingChart({
         role="status"
       >
         <div className="chart-tooltip-head">
-          <span className="chart-tooltip-title">{ev.bar}마디</span>
+          <span className="chart-tooltip-title">
+            {formatBarClockLabel(ev.bar, ev.t_ref, refOrigin, true)}
+          </span>
           <span className={`pill ${isFlagged ? "pill-danger" : "pill-ok"}`}>
             {isFlagged ? `±${flagDeltaMs}ms 초과` : "기준 범위 내"}
           </span>

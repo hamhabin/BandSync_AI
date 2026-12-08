@@ -31,6 +31,7 @@ import {
   sectionKey,
 } from "./lib/analysis";
 import { analyzeAudio } from "./lib/api";
+import { useXAxisUnit } from "./lib/axisUnit";
 import {
   createApiSession,
   createDemoSession,
@@ -78,6 +79,7 @@ export function App() {
   const [mode, setMode] = useState<AppMode>("demo");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [xUnit, setXUnit] = useXAxisUnit();
   const [insightTab, setInsightTab] = useState<InsightTab>("feedback");
   const [selectedSection, setSelectedSection] = useState<SectionMetrics | null>(
     null
@@ -539,6 +541,32 @@ export function App() {
               </div>
 
               <div className="workspace-toolbar-actions">
+                <div
+                  className="filter-toggle axis-unit-toggle"
+                  role="group"
+                  aria-label="그래프 가로축 단위"
+                  title="두 그래프의 가로축 단위를 함께 바꿉니다"
+                >
+                  <span className="axis-unit-label" aria-hidden="true">
+                    가로축
+                  </span>
+                  <button
+                    type="button"
+                    className={`filter-btn ${xUnit === "bar" ? "active" : ""}`}
+                    aria-pressed={xUnit === "bar"}
+                    onClick={() => setXUnit("bar")}
+                  >
+                    마디
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-btn ${xUnit === "time" ? "active" : ""}`}
+                    aria-pressed={xUnit === "time"}
+                    onClick={() => setXUnit("time")}
+                  >
+                    시간
+                  </button>
+                </div>
                 {zoomRange !== null ? (
                   <>
                     <button
@@ -628,6 +656,7 @@ export function App() {
               <div className="charts-column">
                 <TempoChart
                   result={result}
+                  xUnit={xUnit}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
@@ -637,6 +666,7 @@ export function App() {
                 <TimelineInspector result={result} scrubX={scrubX} />
                 <TimingChart
                   result={result}
+                  xUnit={xUnit}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
