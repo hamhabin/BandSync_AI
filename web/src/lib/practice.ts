@@ -38,7 +38,11 @@ export function buildPracticeGuides(
   const bpmRef = result.meta.bpm_ref;
   const sixteenthMs = getSixteenthNoteMs(bpmRef);
   const { minCoverage } = getThresholds(result);
-  const flagged = result.sections.filter((sec) => sec.flags.length > 0);
+  const flagged = result.sections.filter((sec) =>
+    sec.flags.some(
+      (flag) => flag !== "no_onsets" && flag !== "arrangement_diff"
+    )
+  );
 
   const guides: SectionPracticeGuide[] = flagged.map((sec) => {
     const hasTempo = sec.flags.includes("tempo");

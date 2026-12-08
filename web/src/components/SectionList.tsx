@@ -31,6 +31,10 @@ function getFlagPillClass(flag: SectionFlag): string {
       return "pill pill-warn";
     case "low_coverage":
       return "pill pill-purple";
+    case "no_onsets":
+      return "pill pill-outline";
+    case "arrangement_diff":
+      return "pill pill-outline";
   }
 }
 
@@ -44,7 +48,9 @@ export function SectionList({
   const { flagDeltaMs, flagTempoPct, minCoverage } = thresholds;
   const refOrigin = result.meta.ref.range[0];
 
-  const flaggedSections = result.sections.filter((s) => s.flags.length > 0);
+  const flaggedSections = result.sections.filter((s) =>
+    s.flags.some((f) => f !== "no_onsets" && f !== "arrangement_diff")
+  );
   const visibleSections = showAll ? result.sections : flaggedSections;
   const activeKey = selectedSection ? sectionKey(selectedSection) : null;
 
@@ -95,11 +101,13 @@ export function SectionList({
             const isSelected = key === activeKey;
             const timeRange = getSectionTimeRange(sec, result.bars, result);
             const hasLowCov = sec.flags.includes("low_coverage");
+            const hasNoOnsets = sec.flags.includes("no_onsets");
+            const hasArrDiff = sec.flags.includes("arrangement_diff");
             const isMaeOver = sec.mae_ms !== null && sec.mae_ms > flagDeltaMs;
             const isTempoOver =
               sec.tempo_dev_pct !== null &&
               Math.abs(sec.tempo_dev_pct) > flagTempoPct;
-            const isCovLow = sec.coverage < minCoverage;
+            const isCovLow = !hasNoOnsets && !hasArrDiff && sec.coverage < minCoverage;
 
             return (
               <div key={key} role="listitem">

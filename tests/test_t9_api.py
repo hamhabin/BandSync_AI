@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from engine.config import DEFAULT_CONFIG
-from engine.schema import AnalyzeResult
+from engine.schema import AnalyzeResult, BarsPreviewResponse
 from synth.generate import generate_type_a
 
 
@@ -132,6 +132,106 @@ def test_analyze_returns_400_on_empty_corrupt_and_invalid_range() -> None:
                 data=bad_params,
             )
             assert r_bp.status_code == 400, f"{bad_params}: {r_bp.status_code} {r_bp.text}"
+
+
+def test_bars_preview_and_analyze_by_bar_range() -> None:
+    """Issue #4: POST /bars/preview and POST /analyze with ref_bar_start/ref_bar_end."""
+    y_ref, y_perf, _ = generate_type_a(bpm=120.0, n_bars=12, subdivision=2, global_r=1.0, seed=903)
+    ref_bytes = _to_wav_bytes(y_ref)
+    perf_bytes = _to_wav_bytes(y_perf)
+
+    with TestClient(app) as client:
+        r_prev = client.post(
+            "/bars/preview",
+            files={"reference": ("ref.wav", ref_bytes, "audio/wav")},
+            data={"beats_per_bar": "4", "bpm_override": "120"},
+        )
+        assert r_prev.status_code == 200, r_prev.text
+        preview = BarsPreviewResponse.model_validate(r_prev.json())
+        assert preview.beats_per_bar == 4
+        assert preview.bpm_ref == pytest.approx(120.0)
+        assert len(preview.bars) >= 8
+
+        bar5 = next(b for b in preview.bars if b.bar == 5)
+        bar8 = next(b for b in preview.bars if b.bar == 8)
+
+        r_ana = client.post(
+            "/analyze",
+            files={
+                "reference": ("ref.wav", ref_bytes, "audio/wav"),
+                "performance": ("perf.wav", perf_bytes, "audio/wav"),
+            },
+            data={
+                "ref_bar_start": "5",
+                "ref_bar_end": "8",
+                "perf_start": str(bar5.ref_start),
+                "perf_end": str(bar8.ref_end),
+            },
+        )
+        assert r_ana.status_code == 200, r_ana.text
+        parsed = AnalyzeResult.model_validate(r_ana.json())
+        assert parsed.bars[0].bar == 5
+        assert parsed.bars[-1].bar == 8
+        assert parsed.sections[0].bar_start == 5
+
+        # Invalid preview / bar-range inputs must return 400
+        r_bad_prev = client.post(
+            "/bars/preview",
+            files={"reference": ("ref.wav", ref_bytes, "audio/wav")},
+            data={"bpm_override": "-10"},
+        )
+        assert r_bad_prev.status_code == 400
+
+        r_conflict = client.post(
+            "/analyze",
+            files={
+                "reference": ("ref.wav", ref_bytes, "audio/wav"),
+                "performance": ("perf.wav", perf_bytes, "audio/wav"),
+            },
+            data={"ref_start": "1.0", "ref_bar_start": "2"},
+        )
+        assert r_conflict.status_code == 400
+
+        r_oob = client.post(
+            "/analyze",
+            files={
+                "reference": ("ref.wav", ref_bytes, "audio/wav"),
+                "performance": ("perf.wav", perf_bytes, "audio/wav"),
+            },
+            data={"ref_bar_start": "999"},
+        )
+        assert r_oob.status_code == 400
+
+
+def test_analyze_exclude_ref_ranges_and_validation() -> None:
+    """Issue #3: POST /analyze accepts exclude_ref_ranges JSON and rejects invalid payloads."""
+    y_ref, y_perf, _ = generate_type_a(bpm=120.0, n_bars=12, subdivision=2, global_r=1.0, seed=904)
+    ref_bytes = _to_wav_bytes(y_ref)
+    perf_bytes = _to_wav_bytes(y_perf)
+
+    with TestClient(app) as client:
+        r_ok = client.post(
+            "/analyze",
+            files={
+                "reference": ("ref.wav", ref_bytes, "audio/wav"),
+                "performance": ("perf.wav", perf_bytes, "audio/wav"),
+            },
+            data={"exclude_ref_ranges": "[[6.0, 12.0]]"},
+        )
+        assert r_ok.status_code == 200, r_ok.text
+        parsed = AnalyzeResult.model_validate(r_ok.json())
+        assert any("arrangement_diff" in sec.flags for sec in parsed.sections)
+
+        for bad_excl in ("not-json", "[[10.0, 5.0]]", "[[1.0]]"):
+            r_bad = client.post(
+                "/analyze",
+                files={
+                    "reference": ("ref.wav", ref_bytes, "audio/wav"),
+                    "performance": ("perf.wav", perf_bytes, "audio/wav"),
+                },
+                data={"exclude_ref_ranges": bad_excl},
+            )
+            assert r_bad.status_code == 400, f"{bad_excl}: {r_bad.status_code} {r_bad.text}"
 
 
 @pytest.mark.slow

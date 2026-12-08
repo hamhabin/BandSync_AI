@@ -130,7 +130,7 @@ def load_llm_config(env_path: Path | None = None) -> LLMConfig:
 def _describe_tempo(tempo_dev_pct: float | None, bpm_ref: float) -> str:
     """Translate tempo deviation (%) into musical BPM feel without BPM/% confusion."""
     if tempo_dev_pct is None:
-        return "속도 측정 불가"
+        return "측정 불가"
     bpm_perf = bpm_ref * (1.0 + tempo_dev_pct / 100.0)
     if abs(tempo_dev_pct) < 0.5:
         return f"원곡({bpm_ref:.1f} BPM)과 거의 같은 약 {bpm_perf:.1f} BPM"
@@ -186,6 +186,11 @@ def _clean_markdown(text: str) -> str:
     return "\n".join(lines).strip()
 
 
+def _is_flagged_section(sec: SectionMetrics) -> bool:
+    """Return True when a section has actionable or low-coverage flags."""
+    return any(flag not in ("no_onsets", "arrangement_diff") for flag in sec.flags)
+
+
 def build_feedback_messages(result: AnalyzeResult) -> list[dict[str, str]]:
     """Build SPEC §9 compliant, band-friendly system and user messages."""
     overall_low_cov = "low_coverage" in result.warnings
@@ -193,10 +198,11 @@ def build_feedback_messages(result: AnalyzeResult) -> list[dict[str, str]]:
     sixteenth_ms = 60000.0 / bpm_ref / 4.0
 
     # Separate normal flagged sections vs low_coverage sections to prevent 2.4B cross-bleed
-    flagged_sections = [sec for sec in result.sections if sec.flags]
+    flagged_sections = [sec for sec in result.sections if _is_flagged_section(sec)]
+    measurable_clean = [sec for sec in result.sections if not sec.flags]
     selected_flagged = flagged_sections[:MAX_FLAGGED_IN_PROMPT]
     omitted_flagged = max(0, len(flagged_sections) - len(selected_flagged))
-    clean_count = len(result.sections) - len(flagged_sections)
+    clean_count = len(measurable_clean)
 
     normal_flagged = [sec for sec in selected_flagged if "low_coverage" not in sec.flags]
     low_cov_sections = [sec for sec in selected_flagged if "low_coverage" in sec.flags]
@@ -217,7 +223,8 @@ def build_feedback_messages(result: AnalyzeResult) -> list[dict[str, str]]:
         "속도 문제(전체 BPM이 빨라지거나 처짐)와 타이밍 문제("
         "그 속도 안에서 박자가 들쭉날쭉 흔들림)를 반드시 구분해서 설명하세요.\n"
         "6. 다음 전문·개발 용어는 절대 쓰지 마세요: "
-        "MAE, RMSE, SD, 표준편차, 커버리지, 데이터 포인트, 플래그, low_coverage, .wav\n"
+        "MAE, RMSE, SD, 표준편차, 커버리지, 데이터 포인트, 플래그, "
+        "low_coverage, no_onsets, arrangement_diff, .wav\n"
         "7. '#', '**' 같은 마크다운 기호 없이 일반 텍스트로만 작성하세요."
     )
 
@@ -252,11 +259,15 @@ def build_feedback_messages(result: AnalyzeResult) -> list[dict[str, str]]:
 
     if not flagged_sections:
         blocks.append("\n[전체 구간 상태]")
-        blocks.append(
-            f"- 전체 {len(result.sections)}개 구간 모두 큰 속도·박자 이탈 없이 안정적입니다."
-        )
-        for sec in result.sections[:MAX_CLEAN_FALLBACK_IN_PROMPT]:
-            blocks.append(_format_section_line(sec, bpm_ref, include_match_rate=False))
+        if measurable_clean:
+            blocks.append(
+                f"- 측정 가능한 {len(measurable_clean)}개 구간 모두 "
+                "큰 속도·박자 이탈 없이 안정적입니다."
+            )
+            for sec in measurable_clean[:MAX_CLEAN_FALLBACK_IN_PROMPT]:
+                blocks.append(_format_section_line(sec, bpm_ref, include_match_rate=False))
+        else:
+            blocks.append("- 측정 가능한 일반 연주 구간이 없습니다.")
     else:
         notes: list[str] = []
         if clean_count > 0:
@@ -350,7 +361,7 @@ def generate_feedback(result: AnalyzeResult, config: LLMConfig | None = None) ->
     if not text:
         raise FeedbackUpstreamError("LLM이 빈 피드백을 반환했습니다.")
 
-    flagged_count = sum(1 for sec in result.sections if sec.flags)
+    flagged_count = sum(1 for sec in result.sections if _is_flagged_section(sec))
     low_cov = ("low_coverage" in result.warnings) or any(
         "low_coverage" in sec.flags for sec in result.sections
     )

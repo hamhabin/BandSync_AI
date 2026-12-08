@@ -3,7 +3,25 @@
  * Units: timestamps in sec, deviations in ms, tempo deviation in %.
  */
 
-export type SectionFlag = "timing" | "tempo" | "low_coverage";
+export type SectionFlag =
+  | "timing"
+  | "tempo"
+  | "low_coverage"
+  | "no_onsets"
+  | "arrangement_diff";
+
+export type ArrangementDiffKind = "ref_only" | "perf_only" | "mismatch";
+
+export interface ArrangementDiff {
+  kind: ArrangementDiffKind;
+  ref_start: number;
+  ref_end: number;
+  perf_start: number;
+  perf_end: number;
+  bar_start: number | null;
+  bar_end: number | null;
+  detail: string;
+}
 
 export interface AudioTrackMeta {
   filename: string;
@@ -21,6 +39,7 @@ export interface AnalysisParams {
   flag_delta_ms?: number;
   flag_tempo_pct?: number;
   min_coverage?: number;
+  beats_per_bar?: number;
   [key: string]: unknown;
 }
 
@@ -30,6 +49,7 @@ export interface AnalysisMeta {
   ref: AudioTrackMeta;
   perf: AudioTrackMeta;
   bpm_ref: number;
+  fadeout_ref_sec?: number | null;
 }
 
 export interface SummaryMetrics {
@@ -85,7 +105,18 @@ export interface AnalyzeResult {
   events: MatchedEvent[];
   unmatched_ref: number[];
   sections: SectionMetrics[];
+  arrangement_diffs?: ArrangementDiff[];
   warnings: string[];
+}
+
+/** Response payload for POST /bars/preview (Issue #4). */
+export interface BarsPreviewResponse {
+  filename: string;
+  duration_sec: number;
+  offset_sec: number;
+  bpm_ref: number;
+  beats_per_bar: number;
+  bars: BarBoundary[];
 }
 
 /** Form payload for POST /analyze (SPEC.md Section 7). */
@@ -94,9 +125,16 @@ export interface AnalyzeRequestPayload {
   performance: File;
   ref_start?: number;
   ref_end?: number;
+  ref_bar_start?: number;
+  ref_bar_end?: number;
   perf_start?: number;
   perf_end?: number;
   use_subseq: boolean;
+  beats_per_bar?: number;
+  bpm_override?: number;
+  bar1_start_sec?: number;
+  exclude_ref_ranges?: [number, number][];
+  auto_exclude_arrangement?: boolean;
 }
 
 /** Response payload for POST /feedback (SPEC.md Section 7 & 9, P1-1). */
