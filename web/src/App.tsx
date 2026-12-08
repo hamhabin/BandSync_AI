@@ -6,6 +6,7 @@ import {
   Upload,
   ZoomIn,
 } from "lucide-react";
+import { ArrangementNotice } from "./components/ArrangementNotice";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
@@ -28,6 +29,7 @@ import {
   getSectionTimeRange,
   getThresholds,
   getTimelineBounds,
+  hasProblemFlag,
   sectionKey,
 } from "./lib/analysis";
 import { analyzeAudio } from "./lib/api";
@@ -169,7 +171,7 @@ export function App() {
 
   const handleEnterSectionZoom = useCallback(() => {
     const targetSec =
-      result.sections.find((s) => s.flags.length > 0) ?? result.sections[0];
+      result.sections.find(hasProblemFlag) ?? result.sections[0];
     if (targetSec) {
       const rawRange = getSectionTimeRange(targetSec, result.bars, result);
       if (rawRange) {
@@ -381,7 +383,7 @@ export function App() {
 
   const thresholds = useMemo(() => getThresholds(result), [result]);
   const flaggedCount = useMemo(
-    () => result.sections.filter((s) => s.flags.length > 0).length,
+    () => result.sections.filter(hasProblemFlag).length,
     [result.sections]
   );
 
@@ -509,6 +511,8 @@ export function App() {
 
             {/* 2 + 3 Editorial Diagnosis Summary */}
             <SummaryCards result={result} />
+
+            <ArrangementNotice result={result} />
 
             {/* Unified Workspace Toolbar (Zoom Status + Reading Guide Toggle) */}
             <div className="workspace-toolbar" role="status" aria-live="polite">

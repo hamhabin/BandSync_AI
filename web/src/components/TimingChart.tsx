@@ -10,6 +10,7 @@ import {
   getSectionTimeRange,
   getThresholds,
   getTimelineBounds,
+  isInformationalFlag,
   mergeIntervals,
   sectionKey,
 } from "../lib/analysis";
@@ -51,6 +52,11 @@ export function TimingChart({
   const fullBounds = useMemo(() => getTimelineBounds(result), [result]);
   const refOrigin = result.meta.ref.range[0];
   const perfOrigin = result.meta.perf.range[0];
+
+  const hasExcludedSections = useMemo(
+    () => result.sections.some((sec) => sec.flags.some(isInformationalFlag)),
+    [result.sections]
+  );
 
   const maxAbsDelta = useMemo(() => {
     let maxVal = flagDeltaMs * 1.45;
@@ -154,6 +160,8 @@ export function TimingChart({
     const timingRanges: [number, number][] = [];
     const lowCovRanges: [number, number][] = [];
     const tempoOnlyRanges: [number, number][] = [];
+    // no_onsets / arrangement_diff: not evaluated → neutral grey, never tempo color (#2, #3)
+    const excludedRanges: [number, number][] = [];
 
     for (const sec of result.sections) {
       if (selectedKey === sectionKey(sec)) continue;
@@ -165,9 +173,26 @@ export function TimingChart({
         timingRanges.push(secRange);
       } else if (sec.flags.includes("low_coverage")) {
         lowCovRanges.push(secRange);
-      } else {
+      } else if (sec.flags.includes("tempo")) {
         tempoOnlyRanges.push(secRange);
+      } else if (sec.flags.some(isInformationalFlag)) {
+        excludedRanges.push(secRange);
       }
+    }
+
+    for (const interval of mergeIntervals(excludedRanges)) {
+      shapes.push({
+        type: "rect",
+        xref: "x",
+        yref: "paper",
+        x0: interval.start,
+        x1: interval.end,
+        y0: 0,
+        y1: 1,
+        layer: "below",
+        fillcolor: palette.excludedFill,
+        line: { width: 0 },
+      });
     }
 
     for (const interval of mergeIntervals(tempoOnlyRanges)) {
@@ -511,6 +536,12 @@ export function TimingChart({
           <span className="legend-item">
             <span className="swatch swatch-shade-purple" /> 매칭률 낮음
           </span>
+          {hasExcludedSections && (
+            <span className="legend-item">
+              <span className="swatch swatch-shade-neutral" /> 평가 제외
+              (무음·편곡 차이)
+            </span>
+          )}
         </div>
       </div>
 

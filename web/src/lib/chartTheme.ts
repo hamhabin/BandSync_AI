@@ -30,6 +30,8 @@ export interface ChartPalette {
   redText: string;
   redFill: string;
   lowCovFill: string;
+  /** Sections excluded from evaluation (no_onsets / arrangement_diff). */
+  excludedFill: string;
   selectedFill: string;
   selectedLine: string;
   annoBg: string;
@@ -64,6 +66,7 @@ const DARK_CHART_PALETTE: ChartPalette = {
   redText: "#df6c6c",
   redFill: "rgba(223, 108, 108, 0.12)",
   lowCovFill: "rgba(126, 168, 162, 0.12)",
+  excludedFill: "rgba(140, 142, 148, 0.16)",
   selectedFill: "rgba(242, 241, 238, 0.1)",
   selectedLine: "rgba(242, 241, 238, 0.72)",
   annoBg: "rgba(18, 19, 22, 0.84)",
@@ -98,6 +101,7 @@ const LIGHT_CHART_PALETTE: ChartPalette = {
   redText: "#b91c1c",
   redFill: "rgba(239, 68, 68, 0.13)",
   lowCovFill: "rgba(147, 51, 234, 0.11)",
+  excludedFill: "rgba(113, 113, 122, 0.14)",
   selectedFill: "rgba(24, 24, 27, 0.08)",
   selectedLine: "rgba(24, 24, 27, 0.78)",
   annoBg: "rgba(255, 255, 255, 0.88)",

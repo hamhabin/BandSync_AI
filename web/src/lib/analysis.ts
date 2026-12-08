@@ -202,6 +202,19 @@ export function getFlagLabel(flag: SectionFlag): string {
   }
 }
 
+/**
+ * Informational flags mark sections that were NOT evaluated (silence/break or
+ * arrangement difference). They must not count as "problem" sections (#2, #3).
+ */
+export function isInformationalFlag(flag: SectionFlag): boolean {
+  return flag === "no_onsets" || flag === "arrangement_diff";
+}
+
+/** True when a section has at least one real problem flag (timing / tempo / low_coverage). */
+export function hasProblemFlag(sec: SectionMetrics): boolean {
+  return sec.flags.some((flag) => !isInformationalFlag(flag));
+}
+
 export function getPerfBpm(
   bpmRef: number,
   tempoDevPct: number | null

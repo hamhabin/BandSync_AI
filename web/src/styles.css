@@ -2415,6 +2415,13 @@ code:not(:where(.ss-stage *)) {
   border: 1px solid var(--swatch-shade-purple-border);
 }
 
+/* Sections not evaluated (no_onsets / arrangement_diff) */
+.swatch-shade-neutral {
+  border-radius: 2px;
+  background: rgba(128, 128, 136, 0.24);
+  border: 1px solid rgba(128, 128, 136, 0.55);
+}
+
 .plotly-host-wrap {
   position: relative;
   width: 100%;
@@ -3885,4 +3892,57 @@ code:not(:where(.ss-stage *)) {
   .studio-divider {
     display: none;
   }
+}
+
+/* Issue #2/#3 follow-up: arrangement differences & fade-out notice */
+.analysis-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-style: dashed;
+}
+
+.analysis-notice-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.analysis-notice-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.analysis-notice-lead strong {
+  color: var(--text);
+}
+
+.analysis-notice-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.analysis-notice-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.88rem;
+}
+
+.analysis-notice-where {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.analysis-notice-detail {
+  color: var(--text-muted);
 }
