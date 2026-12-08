@@ -2,6 +2,7 @@ import sampleFixture from "@fixtures/sample_analyze.json";
 import type {
   AnalyzeRequestPayload,
   AnalyzeResult,
+  BarsPreviewResponse,
   FeedbackResponse,
 } from "../types/analyze";
 
@@ -22,6 +23,25 @@ function isTwoNumberTuple(value: unknown): value is [number, number] {
     typeof value[1] === "number" &&
     Number.isFinite(value[1])
   );
+}
+
+async function readErrorDetail(response: Response): Promise<string> {
+  let detail = `HTTP ${response.status}`;
+  const rawText = await response.text().catch(() => "");
+  if (!rawText) return detail;
+
+  try {
+    const errBody: unknown = JSON.parse(rawText);
+    if (isRecord(errBody) && typeof errBody.detail === "string") {
+      return errBody.detail;
+    }
+    if (isRecord(errBody) && errBody.detail !== undefined) {
+      return JSON.stringify(errBody.detail);
+    }
+    return rawText;
+  } catch {
+    return rawText;
+  }
 }
 
 /**
@@ -68,6 +88,45 @@ export function assertAnalyzeResult(data: unknown): AnalyzeResult {
   return data as unknown as AnalyzeResult;
 }
 
+/**
+ * Runtime structural check for BarsPreviewResponse contract (api/main.py).
+ */
+export function assertBarsPreviewResponse(data: unknown): BarsPreviewResponse {
+  if (!isRecord(data)) {
+    throw new Error("마디 미리보기 응답 형식이 올바른 JSON 객체가 아닙니다.");
+  }
+  if (typeof data.filename !== "string") {
+    throw new Error("마디 미리보기 응답에 filename이 누락되었습니다.");
+  }
+  if (
+    typeof data.duration_sec !== "number" ||
+    !Number.isFinite(data.duration_sec) ||
+    typeof data.offset_sec !== "number" ||
+    !Number.isFinite(data.offset_sec) ||
+    typeof data.bpm_ref !== "number" ||
+    !Number.isFinite(data.bpm_ref) ||
+    typeof data.beats_per_bar !== "number" ||
+    !Number.isFinite(data.beats_per_bar)
+  ) {
+    throw new Error("마디 미리보기 응답의 수치 필드가 올바르지 않습니다.");
+  }
+  if (!Array.isArray(data.bars)) {
+    throw new Error("마디 미리보기 응답의 bars 필드가 배열이 아닙니다.");
+  }
+  for (const bar of data.bars) {
+    if (
+      !isRecord(bar) ||
+      typeof bar.bar !== "number" ||
+      typeof bar.ref_start !== "number" ||
+      typeof bar.ref_end !== "number"
+    ) {
+      throw new Error("마디 미리보기 응답의 bar 항목 형식이 올바르지 않습니다.");
+    }
+  }
+
+  return data as unknown as BarsPreviewResponse;
+}
+
 export function loadDemoFixture(): AnalyzeResult {
   return assertAnalyzeResult(sampleFixture);
 }
@@ -86,6 +145,56 @@ export async function checkApiHealth(
   }
 }
 
+export interface PreviewBarsPayload {
+  reference: File;
+  beats_per_bar?: number;
+  bpm_override?: number;
+  bar1_start_sec?: number;
+}
+
+export async function previewBars(
+  payload: PreviewBarsPayload,
+  baseUrl = DEFAULT_API_BASE_URL,
+  signal?: AbortSignal
+): Promise<BarsPreviewResponse> {
+  const form = new FormData();
+  form.append("reference", payload.reference);
+
+  if (payload.beats_per_bar !== undefined) {
+    form.append("beats_per_bar", String(payload.beats_per_bar));
+  }
+  if (payload.bpm_override !== undefined) {
+    form.append("bpm_override", String(payload.bpm_override));
+  }
+  if (payload.bar1_start_sec !== undefined) {
+    form.append("bar1_start_sec", String(payload.bar1_start_sec));
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/bars/preview`, {
+      method: "POST",
+      body: form,
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    throw new Error(
+      `백엔드 서버(${baseUrl}/bars/preview)에 연결할 수 없습니다. FastAPI 서버가 실행 중인지 확인하세요.`
+    );
+  }
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+    throw new Error(`마디 미리보기 실패 (${response.status}): ${detail}`);
+  }
+
+  const json: unknown = await response.json();
+  return assertBarsPreviewResponse(json);
+}
+
 export async function analyzeAudio(
   payload: AnalyzeRequestPayload,
   baseUrl = DEFAULT_API_BASE_URL,
@@ -102,11 +211,38 @@ export async function analyzeAudio(
   if (payload.ref_end !== undefined) {
     form.append("ref_end", String(payload.ref_end));
   }
+  if (payload.ref_bar_start !== undefined) {
+    form.append("ref_bar_start", String(payload.ref_bar_start));
+  }
+  if (payload.ref_bar_end !== undefined) {
+    form.append("ref_bar_end", String(payload.ref_bar_end));
+  }
   if (payload.perf_start !== undefined) {
     form.append("perf_start", String(payload.perf_start));
   }
   if (payload.perf_end !== undefined) {
     form.append("perf_end", String(payload.perf_end));
+  }
+  if (payload.beats_per_bar !== undefined) {
+    form.append("beats_per_bar", String(payload.beats_per_bar));
+  }
+  if (payload.bpm_override !== undefined) {
+    form.append("bpm_override", String(payload.bpm_override));
+  }
+  if (payload.bar1_start_sec !== undefined) {
+    form.append("bar1_start_sec", String(payload.bar1_start_sec));
+  }
+  if (payload.exclude_ref_ranges && payload.exclude_ref_ranges.length > 0) {
+    form.append(
+      "exclude_ref_ranges",
+      JSON.stringify(payload.exclude_ref_ranges)
+    );
+  }
+  if (typeof payload.auto_exclude_arrangement === "boolean") {
+    form.append(
+      "auto_exclude_arrangement",
+      String(payload.auto_exclude_arrangement)
+    );
   }
 
   let response: Response;
@@ -126,22 +262,7 @@ export async function analyzeAudio(
   }
 
   if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    const rawText = await response.text().catch(() => "");
-    if (rawText) {
-      try {
-        const errBody: unknown = JSON.parse(rawText);
-        if (isRecord(errBody) && typeof errBody.detail === "string") {
-          detail = errBody.detail;
-        } else if (isRecord(errBody) && errBody.detail !== undefined) {
-          detail = JSON.stringify(errBody.detail);
-        } else {
-          detail = rawText;
-        }
-      } catch {
-        detail = rawText;
-      }
-    }
+    const detail = await readErrorDetail(response);
     throw new Error(`분석 요청 실패 (${response.status}): ${detail}`);
   }
 
@@ -172,20 +293,7 @@ export async function requestFeedback(
   }
 
   if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    const rawText = await response.text().catch(() => "");
-    if (rawText) {
-      try {
-        const errBody: unknown = JSON.parse(rawText);
-        if (isRecord(errBody) && typeof errBody.detail === "string") {
-          detail = errBody.detail;
-        } else {
-          detail = rawText;
-        }
-      } catch {
-        detail = rawText;
-      }
-    }
+    const detail = await readErrorDetail(response);
     throw new Error(`피드백 생성 실패 (${response.status}): ${detail}`);
   }
 
