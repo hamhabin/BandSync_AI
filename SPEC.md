@@ -283,6 +283,10 @@ Python 3.11+, librosa, numpy, scipy, pandas, soundfile, FastAPI, uvicorn, pytest
 
 - 수동 주석: 곡별 30초 구간, 킥·스네어 등 강한 타격음 Onset. 형식 `data/annotations/<파일명>.csv` (`time_sec,label`)
 - 데이터 분할: 파라미터 조정용과 평가용 파일을 분리하고, 목록을 `data/split.json`에 기록
+- **오픈소스 대체 검증 범위 (2026-12-07 기록)**: 12/8 기능 동결 전 실제 합주 녹음 수급 불가로, 오픈소스 멀티트랙 데이터셋(**BabySlakh**, Manilow et al., CC BY 4.0)의 **단일 전체 믹스 WAV**(`mix.wav`, 22,050Hz 리샘플)로 준합성/가공 검증을 수행한다.
+  - `tuning` (시연·Exp 4): `Track00004` (`babyslakh_t04_*`, 75초 4/4 정박, 3테이크 Type B + 카운트인/노이즈)
+  - `evaluation` (Exp 1·2): `Track00011` (`babyslakh_t11_*`, 30초 분리 트랙, 독립 MIDI Kick/Snare 정답 90건 기준)
+  - 실제 사람 연주 녹음(예: Cambridge-MT 1곡 30초 수동 주석)이 추가되면 `data/raw/` 및 `data/annotations/`에 투입해 동일 스크립트로 즉시 확장 가능하다.
 
 ---
 

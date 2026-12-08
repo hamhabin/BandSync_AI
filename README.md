@@ -183,7 +183,9 @@ uv run python -m synth.generate
 #   data/synth/demo_perf.wav
 #   data/synth/demo_truth.json
 ```
-*(실제 합주 녹음 파일은 팀 공유 경로에서 받아 `data/raw/`에 배치하세요.)*
+*(실제 합주 녹음 파일 또는 오픈소스 음원은 `data/raw/`에 배치하세요 — 오디오 바이너리는 `.gitignore`로 자동 제외됩니다.)*
+
+> **시연 음원 고지**: 시연 음원은 오픈소스 멀티트랙 데이터셋(**BabySlakh**, Manilow et al., 2019, **CC BY 4.0**)의 전체 믹스 음원(`mix.wav`)에 템포 변동·카운트인 등 합주 환경 변형을 적용한 시뮬레이션 합주 데이터(`uv run python -m synth.build_demo_takes`)이며, 실제 합주 녹음과 동일하게 **단일 믹스 WAV만 입력**하여 분석합니다.
 
 ### 3. 백엔드 & 대시보드 실행
 ```bash
@@ -216,10 +218,14 @@ npm run dev
 템포·타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
 
 ### 4. (선택) 로컬 Ollama AI 코칭 연결
+- **핵심 분석 기능**(업로드·템포/타이밍 그래프·문제 구간 확대·멀티테이크 비교)은 위 **2개 서버(`uvicorn` + `vite`)만으로 동작**합니다.
+- **P1-1 AI 합주 피드백 버튼**까지 사용하려면 아래 중 하나를 함께 실행·설정하세요:
 ```bash
-# 로컬 Ollama 모델 다운로드 (기본값: exaone3.5:2.4b)
+# 방법 A: 로컬 Ollama 모델 다운로드 및 서버 실행 (기본값: exaone3.5:2.4b)
 ollama pull exaone3.5:2.4b
-# OpenAI 등 외부 프로바이더 사용 시 .env.example을 참고해 .env에 키 설정
+ollama serve   # Windows에서는 시작 메뉴의 Ollama 앱을 실행해 두면 백그라운드 상주
+
+# 방법 B: Ollama 없이 외부 API 사용 시 .env.example을 .env로 복사해 키 설정 (Groq / OpenAI 등)
 ```
 
 ### 5. 단독 CLI · 실험 · 테스트 검증
@@ -274,7 +280,8 @@ BandSync_AI/
 │   └── pipeline.py               # analyze() 엔트리포인트 및 단독 CLI
 ├── synth/                        # 외부 WAV 없는 결정론적 합성 데이터 생성기
 │   ├── samples.py                # 프로시저럴 킥·스네어·하이햇·코드·카운트인 합성
-│   └── generate.py               # 타입 A·B, 공통 교란, truth.json 생성 및 CLI
+│   ├── generate.py               # 타입 A·B, 공통 교란, truth.json 생성 및 CLI
+│   └── build_demo_takes.py       # 오픈소스 단일 믹스 기반 3테이크 시연 음원 생성기 (22050Hz·subseq 가드)
 ├── api/                          # FastAPI 백엔드 서버
 │   ├── main.py                   # /health, /analyze, /feedback, CORS, lifespan 워밍업, 임시파일 정리
 │   └── feedback.py               # P1-1 LLM 코칭 프롬프트 빌더 및 Ollama/OpenAI 호환 클라이언트

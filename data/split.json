@@ -1,5 +1,13 @@
 {
-  "description": "SPEC §12 dataset split — keep tuning and evaluation files strictly disjoint.",
-  "tuning": [],
-  "evaluation": []
+  "description": "SPEC §12 dataset split — strictly disjoint tuning/demo vs evaluation tracks (BabySlakh, CC BY 4.0).",
+  "tuning": [
+    "babyslakh_t04_ref.wav",
+    "babyslakh_t04_take1_tempo_drift.wav",
+    "babyslakh_t04_take2_countin_mixed.wav",
+    "babyslakh_t04_take3_improved.wav"
+  ],
+  "evaluation": [
+    "babyslakh_t11_ref.wav",
+    "babyslakh_t11_perf_r105.wav"
+  ]
 }

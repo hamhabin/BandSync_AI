@@ -1,0 +1,4 @@
+take_label,perf_file,ref_file,bpm_ref,bpm_perf,tempo_dev_pct,mae_ms,rmse_ms,sd_ms,coverage,n_flagged_sections,warnings
+Take 1 (Drift),babyslakh_t04_take1_tempo_drift.wav,babyslakh_t04_ref.wav,117.45,111.74,-4.865,9.581,17.318,17.221,0.8273,14,
+Take 2 (Count-in),babyslakh_t04_take2_countin_mixed.wav,babyslakh_t04_ref.wav,117.45,112.16,-4.505,17.194,27.294,27.233,0.8434,22,
+Take 3 (Improved),babyslakh_t04_take3_improved.wav,babyslakh_t04_ref.wav,117.45,116.87,-0.5,3.585,6.774,6.697,0.8715,1,

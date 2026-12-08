@@ -1,0 +1,3 @@
+track,audio_file,annotation_file,n_manual,n_detected,tp,fp,fn,precision,recall,f1,mae_ms,median_abs_err_ms,mean_signed_err_ms,sd_err_ms
+babyslakh_t11_ref,babyslakh_t11_ref.wav,babyslakh_t11_ref.csv,90,176,90,86,0,0.5114,1.0,0.6767,24.49,24.116,24.49,4.344
+babyslakh_t11_perf_r105,babyslakh_t11_perf_r105.wav,babyslakh_t11_perf_r105.csv,90,176,90,86,0,0.5114,1.0,0.6767,12.215,12.296,10.5,10.986
