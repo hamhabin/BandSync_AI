@@ -21,6 +21,7 @@ import {
   type Act,
   type Layout,
 } from "./kit";
+import { useTheme } from "../lib/theme";
 import "./bandsync-look.css";
 import "./BentoShowcase.css";
 
@@ -198,6 +199,7 @@ function SeparationScene({ on, layout }: { on: boolean; layout: Layout }) {
 }
 
 function SeparationTile() {
+  const { theme } = useTheme();
   const [picture, width] = usePictureWidth();
   const isWide = width >= 540;
   return (
@@ -209,6 +211,7 @@ function SeparationTile() {
           <Stage<Beat>
             width={width}
             height={isWide ? 248 : 264}
+            theme={theme}
             initial={before}
             poster={after}
             play="once"
@@ -271,6 +274,7 @@ async function streamScript(a: Act<StreamState>) {
 }
 
 function FeedbackTile() {
+  const { theme } = useTheme();
   const [picture, width] = usePictureWidth();
   return (
     <Tile
@@ -281,6 +285,7 @@ function FeedbackTile() {
           <Stage<StreamState>
             width={width}
             height={190}
+            theme={theme}
             initial={streamInit}
             poster={streamPoster}
             play="once"
@@ -324,6 +329,7 @@ function FeedbackTile() {
 /* ---------------- Tile 4: Multi-take Comparison (Component) ---------------- */
 
 function TakesTile() {
+  const { theme } = useTheme();
   const [picture, width] = usePictureWidth();
   return (
     <Tile
@@ -334,6 +340,7 @@ function TakesTile() {
           <Stage<Beat>
             width={width}
             height={190}
+            theme={theme}
             initial={before}
             poster={after}
             play="once"
@@ -395,6 +402,7 @@ function TakesTile() {
 /* ---------------- Tile 5: Alignment Pipeline (Diagram) ---------------- */
 
 function PipelineTile() {
+  const { theme } = useTheme();
   const [picture, width] = usePictureWidth();
   const stageW = Math.max(260, width);
   return (
@@ -406,6 +414,7 @@ function PipelineTile() {
           <Stage<Beat>
             width={stageW}
             height={190}
+            theme={theme}
             initial={before}
             poster={after}
             play="once"

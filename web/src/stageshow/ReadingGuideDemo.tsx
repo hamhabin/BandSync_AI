@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Chart, Roll, Stage, chartPoints, type Act } from "./kit";
+import { useTheme } from "../lib/theme";
 import "./bandsync-look.css";
 import "./ReadingGuideDemo.css";
 
@@ -115,12 +116,14 @@ function yOnPath(path: SVGPathElement | null | undefined, x: number) {
 
 export function ReadingGuideDemo() {
   const plotRef = useRef<HTMLDivElement>(null);
+  const { theme } = useTheme();
 
   return (
     <Stage<S>
       width={620}
       height={244}
       compact={{ below: 540, width: 342, height: 266 }}
+      theme={theme}
       initial={{ idx: null, x: null }}
       poster={{ idx: 5, x: null }}
       script={script}

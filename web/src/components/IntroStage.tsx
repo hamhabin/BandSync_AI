@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { ArrowDown } from "lucide-react";
 import { BentoShowcase } from "../stageshow/BentoShowcase";
 import { HeroSyncDemo } from "../stageshow/HeroSyncDemo";
+import { ThemeToggle } from "./ThemeToggle";
 import { VinylDisc } from "./VinylDisc";
 
 interface IntroStageProps {
@@ -34,6 +35,10 @@ export function IntroStage({ isRolling, onEnter }: IntroStageProps) {
       role="region"
       aria-label="BandSync AI 인트로"
     >
+      <div className="intro-floating-controls">
+        <ThemeToggle className="intro-theme-toggle" />
+      </div>
+
       {/* Section 1: Iconic Full-Viewport Poster + Glossy Vinyl LP */}
       <section className="intro-hero-section">
         <div className="intro-stage-grid">

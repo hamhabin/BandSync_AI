@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Upload } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Upload,
+  ZoomIn,
+} from "lucide-react";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
@@ -9,6 +15,8 @@ import { SectionList } from "./components/SectionList";
 import { SummaryCards } from "./components/SummaryCards";
 import { TakeComparisonPanel } from "./components/TakeComparisonPanel";
 import { TempoChart } from "./components/TempoChart";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { TimelineInspector } from "./components/TimelineInspector";
 import { TimingChart } from "./components/TimingChart";
 import { UploadPanel, type AppMode } from "./components/UploadPanel";
 import { BentoShowcase } from "./stageshow/BentoShowcase";
@@ -75,6 +83,7 @@ export function App() {
     null
   );
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
+  const [scrubX, setScrubX] = useState<number | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -153,7 +162,48 @@ export function App() {
   const handleResetZoom = useCallback(() => {
     setSelectedSection(null);
     setZoomRange(null);
+    setScrubX(null);
   }, []);
+
+  const handleEnterSectionZoom = useCallback(() => {
+    const targetSec =
+      result.sections.find((s) => s.flags.length > 0) ?? result.sections[0];
+    if (targetSec) {
+      const rawRange = getSectionTimeRange(targetSec, result.bars, result);
+      if (rawRange) {
+        setSelectedSection(targetSec);
+        setZoomRange(getPaddedZoomRange(rawRange, fullBounds));
+        return;
+      }
+    }
+    const span = fullBounds[1] - fullBounds[0];
+    const windowSpan = Math.min(Math.max(span * 0.4, 4), span);
+    setSelectedSection(null);
+    setZoomRange([fullBounds[0], fullBounds[0] + windowSpan]);
+  }, [result, fullBounds]);
+
+  const handleShiftZoom = useCallback(
+    (direction: -1 | 1) => {
+      if (!zoomRange) return;
+      const [z0, z1] = zoomRange;
+      const span = z1 - z0;
+      const [b0, b1] = fullBounds;
+      const step = Math.max(span * 0.5, 0.5) * direction;
+      let next0 = z0 + step;
+      let next1 = z1 + step;
+      if (next0 < b0) {
+        next0 = b0;
+        next1 = Math.min(b1, b0 + span);
+      }
+      if (next1 > b1) {
+        next1 = b1;
+        next0 = Math.max(b0, b1 - span);
+      }
+      setSelectedSection(null);
+      setZoomRange([next0, next1]);
+    },
+    [zoomRange, fullBounds]
+  );
 
   const ensureDemoSessionSelected = useCallback(() => {
     setSessions((prev) => {
@@ -397,6 +447,8 @@ export function App() {
             </div>
 
             <div className="studio-topbar-right">
+              <ThemeToggle />
+
               <div className="mode-toggle" role="tablist" aria-label="분석 모드">
                 <button
                   type="button"
@@ -465,33 +517,82 @@ export function App() {
                     <strong>
                       {selectedSection.bar_start}–{selectedSection.bar_end}마디
                     </strong>{" "}
-                    선택됨 — 두 그래프가 동기 확대되었습니다
+                    선택됨 — 그래프를 좌우로 드래그해 다른 구간으로 이동할 수
+                    있습니다
                     {zoomRange
                       ? ` (${formatSec(zoomRange[0])} ~ ${formatSec(zoomRange[1])})`
                       : ""}
                   </span>
                 ) : zoomRange ? (
                   <span>
-                    사용자 지정 구간 동기 확대 중 ({formatSec(zoomRange[0])} ~{" "}
-                    {formatSec(zoomRange[1])})
+                    구간 이동 탐색 중 ({formatSec(zoomRange[0])} ~{" "}
+                    {formatSec(zoomRange[1])}) · 그래프 위를 드래그해 좌우로
+                    왔다갔다 하세요
                   </span>
                 ) : (
                   <span>
                     전체 타임라인 ({formatSec(fullBounds[0])} ~{" "}
-                    {formatSec(fullBounds[1])}) · 오른쪽 문제 구간을 클릭하면 두
-                    그래프가 함께 확대됩니다
+                    {formatSec(fullBounds[1])}) · 그래프를 드래그해 구간
+                    수치를 훑어보거나 문제 구간을 클릭해 확대하세요
                   </span>
                 )}
               </div>
 
               <div className="workspace-toolbar-actions">
-                {zoomRange !== null && (
+                {zoomRange !== null ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleShiftZoom(-1)}
+                      disabled={zoomRange[0] <= fullBounds[0] + 0.05}
+                      title="이전 구간으로 이동"
+                    >
+                      <ChevronLeft
+                        size={15}
+                        strokeWidth={1.8}
+                        absoluteStrokeWidth
+                        aria-hidden="true"
+                      />
+                      이전
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleShiftZoom(1)}
+                      disabled={zoomRange[1] >= fullBounds[1] - 0.05}
+                      title="다음 구간으로 이동"
+                    >
+                      다음
+                      <ChevronRight
+                        size={15}
+                        strokeWidth={1.8}
+                        absoluteStrokeWidth
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleResetZoom}
+                    >
+                      전체 구간 보기
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleResetZoom}
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleEnterSectionZoom}
+                    title="구간 단위로 확대해 좌우 드래그로 이동합니다"
                   >
-                    전체 구간 보기
+                    <ZoomIn
+                      size={15}
+                      strokeWidth={1.8}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                    구간 확대 탐색
                   </button>
                 )}
                 <button
@@ -530,12 +631,17 @@ export function App() {
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
+                  scrubX={scrubX}
+                  onScrubXChange={setScrubX}
                 />
+                <TimelineInspector result={result} scrubX={scrubX} />
                 <TimingChart
                   result={result}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
+                  scrubX={scrubX}
+                  onScrubXChange={setScrubX}
                 />
               </div>
 

@@ -13,6 +13,7 @@ import {
 } from "./kit";
 import "./bandsync-look.css";
 import "./HeroSyncDemo.css";
+import { useTheme } from "../lib/theme";
 
 // BandSync AI Hero Stageshow:
 // Corner-bleed dashboard window + left-straddling diagnosis satellite.
@@ -145,11 +146,13 @@ function TimingScatter({
 }
 
 export function HeroSyncDemo() {
+  const { theme } = useTheme();
   return (
     <Stage<S>
       width={880}
       height={410}
       compact={{ below: 640, width: 358, height: 424 }}
+      theme={theme}
       initial={initial}
       poster={poster}
       script={script}

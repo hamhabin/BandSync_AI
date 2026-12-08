@@ -1,4 +1,7 @@
 import {
+  buildPlainOverview,
+  describeRmseVsMae,
+  describeSixteenthRatio,
   formatCoverage,
   formatMs,
   formatPct,
@@ -31,20 +34,53 @@ export function SummaryCards({ result }: SummaryCardsProps) {
 
   const perfBpm = getPerfBpm(meta.bpm_ref, summary.tempo_dev_pct);
   const sixteenthMs = getSixteenthNoteMs(meta.bpm_ref);
+  const overviewText = buildPlainOverview(result);
+  const maeSixteenth = describeSixteenthRatio(summary.mae_ms, meta.bpm_ref);
+  const sdSixteenth = describeSixteenthRatio(summary.sd_ms, meta.bpm_ref);
+  const rmseInsight = describeRmseVsMae(summary.mae_ms, summary.rmse_ms);
+
+  // Bidirectional Tempo Dev gauge (center = 0%, ±flagTempoPct at 25% / 75%)
+  const tempoGauge = (() => {
+    const val = summary.tempo_dev_pct;
+    if (val === null || !Number.isFinite(val)) return null;
+    const maxScale = Math.max(flagTempoPct * 2, 10);
+    const halfPct = Math.min(50, (Math.abs(val) / maxScale) * 50);
+    return {
+      leftPct: val < 0 ? 50 - halfPct : 50,
+      widthPct: Math.max(halfPct, Math.abs(val) > 0.05 ? 1.5 : 0),
+    };
+  })();
+
+  // Unidirectional MAE gauge (0 -> flagDeltaMs, clamped to 100%)
+  const maeGauge = (() => {
+    const val = summary.mae_ms;
+    if (val === null || !Number.isFinite(val) || !(flagDeltaMs > 0)) return null;
+    const rawPct = (Math.max(0, val) / flagDeltaMs) * 100;
+    return {
+      widthPct: Math.min(100, rawPct),
+      rawPct: Math.round(rawPct),
+      over: val > flagDeltaMs,
+    };
+  })();
 
   const tempoSubtext =
     summary.tempo_dev_pct === null || perfBpm === null
       ? "계산 불가"
       : Math.abs(summary.tempo_dev_pct) < 0.1
-        ? `약 ${perfBpm.toFixed(1)} BPM · 기준과 거의 동일`
+        ? `원곡 ${meta.bpm_ref.toFixed(1)} → 약 ${perfBpm.toFixed(1)} BPM · 기준과 거의 동일`
         : summary.tempo_dev_pct > 0
-          ? `약 ${perfBpm.toFixed(1)} BPM · 기준보다 빠름`
-          : `약 ${perfBpm.toFixed(1)} BPM · 기준보다 느림`;
+          ? `원곡 ${meta.bpm_ref.toFixed(1)} → 약 ${perfBpm.toFixed(1)} BPM · 기준보다 빠름`
+          : `원곡 ${meta.bpm_ref.toFixed(1)} → 약 ${perfBpm.toFixed(1)} BPM · 기준보다 느림`;
 
   const extraWarnings = warnings.filter((w) => w !== "low_coverage");
 
   return (
     <section className="summary-section" aria-label="분석 요약 수치">
+      {/* Deterministic 1-2 sentence plain-language overview for non-statisticians */}
+      <div className="summary-overview-banner">
+        <span className="summary-overview-tag">한눈에 보는 요약</span>
+        <p className="summary-overview-text">{overviewText}</p>
+      </div>
       {globalLowCoverage && (
         <div className="alert alert-warning-strong" role="alert">
           <div className="alert-title-row">
@@ -107,6 +143,27 @@ export function SummaryCards({ result }: SummaryCardsProps) {
                 {formatPct(summary.tempo_dev_pct, true)}
               </div>
               <div className="hero-metric-sub">{tempoSubtext}</div>
+              {tempoGauge && (
+                <div className="hero-gauge" aria-hidden="true">
+                  <div className="hero-gauge-track hero-gauge-track--bi">
+                    <span className="hero-gauge-tick" style={{ left: "25%" }} />
+                    <span className="hero-gauge-center" />
+                    <span className="hero-gauge-tick" style={{ left: "75%" }} />
+                    <span
+                      className={`hero-gauge-fill ${isTempoHigh ? "is-warn" : ""}`}
+                      style={{
+                        left: `${tempoGauge.leftPct}%`,
+                        width: `${tempoGauge.widthPct}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="hero-gauge-labels">
+                    <span>−{flagTempoPct}%</span>
+                    <span>원곡 0%</span>
+                    <span>+{flagTempoPct}%</span>
+                  </div>
+                </div>
+              )}
             </article>
 
             <div className="hero-pillar-divider" aria-hidden="true" />
@@ -133,8 +190,28 @@ export function SummaryCards({ result }: SummaryCardsProps) {
                 {formatMs(summary.mae_ms)}
               </div>
               <div className="hero-metric-sub">
-                16분음표 1칸 ≈ {sixteenthMs.toFixed(0)}ms (10ms = 0.01초)
+                {maeSixteenth && summary.mae_ms !== null
+                  ? `약 ${(summary.mae_ms / 1000).toFixed(3)}초 · ${maeSixteenth}`
+                  : `16분음표 1칸 ≈ ${sixteenthMs.toFixed(0)}ms (10ms = 0.01초)`}
               </div>
+              {maeGauge && (
+                <div className="hero-gauge" aria-hidden="true">
+                  <div className="hero-gauge-track">
+                    <span
+                      className={`hero-gauge-fill ${maeGauge.over ? "is-danger" : ""}`}
+                      style={{ width: `${maeGauge.widthPct}%` }}
+                    />
+                  </div>
+                  <div className="hero-gauge-labels">
+                    <span>0ms</span>
+                    <span>
+                      {maeGauge.over
+                        ? `기준 ${flagDeltaMs}ms 초과`
+                        : `기준 ${flagDeltaMs}ms 대비 ${maeGauge.rawPct}%`}
+                    </span>
+                  </div>
+                </div>
+              )}
             </article>
           </div>
         </div>
@@ -144,7 +221,7 @@ export function SummaryCards({ result }: SummaryCardsProps) {
           <article className="metric-card">
             <div className="metric-header">
               <span className="metric-title-group">
-                <span className="metric-label">큰 어긋남 비중</span>
+                <span className="metric-label">가끔 크게 튄 박자</span>
                 <span className="metric-abbr">RMSE</span>
                 <InfoTip
                   label="큰 어긋남 비중 (RMSE)"
@@ -153,13 +230,13 @@ export function SummaryCards({ result }: SummaryCardsProps) {
               </span>
             </div>
             <div className="metric-value">{formatMs(summary.rmse_ms)}</div>
-            <div className="metric-sub">크게 튄 박자가 많을수록 상승</div>
+            <div className="metric-sub">{rmseInsight}</div>
           </article>
 
           <article className="metric-card">
             <div className="metric-header">
               <span className="metric-title-group">
-                <span className="metric-label">박자 흔들림 폭</span>
+                <span className="metric-label">박자 일정함 변동폭</span>
                 <span className="metric-abbr">SD</span>
                 <InfoTip
                   label="박자 흔들림 폭 (SD, 표준편차)"
@@ -168,7 +245,11 @@ export function SummaryCards({ result }: SummaryCardsProps) {
               </span>
             </div>
             <div className="metric-value">{formatMs(summary.sd_ms)}</div>
-            <div className="metric-sub">리듬 간격의 일정함·변동 폭</div>
+            <div className="metric-sub">
+              {sdSixteenth
+                ? `${sdSixteenth} 폭으로 변동`
+                : "리듬 간격의 일정함·변동 폭"}
+            </div>
           </article>
 
           <article
@@ -182,7 +263,7 @@ export function SummaryCards({ result }: SummaryCardsProps) {
           >
             <div className="metric-header">
               <span className="metric-title-group">
-                <span className="metric-label">박자 매칭률</span>
+                <span className="metric-label">비교된 박자 비율</span>
                 <span className="metric-abbr">Coverage</span>
                 <InfoTip
                   label="박자 매칭률 (Alignment Coverage)"
@@ -205,7 +286,7 @@ export function SummaryCards({ result }: SummaryCardsProps) {
               )}
             </div>
             <div className="metric-sub">
-              {summary.n_matched} / {summary.n_ref_onsets}개 매칭 (권장{" "}
+              {summary.n_ref_onsets}개 중 {summary.n_matched}개 비교됨 (권장{" "}
               {(minCoverage * 100).toFixed(0)}%+)
             </div>
           </article>

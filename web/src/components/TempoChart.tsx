@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Annotations, Data, Layout, Shape } from "plotly.js";
 import {
   formatClock,
+  formatPct,
   formatSec,
   getPerfBpm,
   getSectionTimeRange,
@@ -11,14 +12,22 @@ import {
   mergeIntervals,
   sectionKey,
 } from "../lib/analysis";
+import {
+  buildAdaptiveBarAxis,
+  getChartPalette,
+  getTooltipCardStyle,
+} from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 import type { AnalyzeResult, SectionMetrics } from "../types/analyze";
-import { PlotlyChart } from "./PlotlyChart";
+import { PlotlyChart, type PlotlyHoverInfo } from "./PlotlyChart";
 
 interface TempoChartProps {
   result: AnalyzeResult;
   xRange: [number, number] | null;
   selectedSection: SectionMetrics | null;
   onXRangeChange: (range: [number, number] | null) => void;
+  scrubX?: number | null;
+  onScrubXChange?: (x: number | null) => void;
 }
 
 export function TempoChart({
@@ -26,7 +35,12 @@ export function TempoChart({
   xRange,
   selectedSection,
   onXRangeChange,
+  scrubX = null,
+  onScrubXChange,
 }: TempoChartProps) {
+  const { theme } = useTheme();
+  const palette = useMemo(() => getChartPalette(theme), [theme]);
+  const [hoverInfo, setHoverInfo] = useState<PlotlyHoverInfo | null>(null);
   const { flagTempoPct } = getThresholds(result);
   const fullBounds = useMemo(() => getTimelineBounds(result), [result]);
   const refOrigin = result.meta.ref.range[0];
@@ -36,8 +50,10 @@ export function TempoChart({
     const x = result.tempo.map((tp) => tp.ref_center_sec);
     const y = result.tempo.map((tp) => tp.tempo_dev_pct);
     const markerColors = result.tempo.map((tp) => {
-      if (tp.tempo_dev_pct === null) return "#a1a1aa";
-      return Math.abs(tp.tempo_dev_pct) > flagTempoPct ? "#c2410c" : "#18181b";
+      if (tp.tempo_dev_pct === null) return palette.mutedDot;
+      return Math.abs(tp.tempo_dev_pct) > flagTempoPct
+        ? palette.amber
+        : palette.ink;
     });
     const customdata = result.tempo.map((tp) => {
       const dir = getTempoDirectionWord(tp.tempo_dev_pct);
@@ -64,13 +80,13 @@ export function TempoChart({
         y,
         connectgaps: false,
         line: {
-          color: "#18181b",
-          width: 2.4,
+          color: palette.ink,
+          width: 2.5,
         },
         marker: {
-          size: 8,
+          size: 8.5,
           color: markerColors,
-          line: { color: "#ffffff", width: 1.5 },
+          line: { color: palette.markerRing, width: 1.6 },
         },
         customdata,
         hovertemplate:
@@ -83,7 +99,7 @@ export function TempoChart({
           "<extra></extra>",
       },
     ];
-  }, [result.tempo, flagTempoPct, bpmRef, refOrigin]);
+  }, [result.tempo, flagTempoPct, bpmRef, refOrigin, palette]);
 
   const layout = useMemo<Partial<Layout>>(() => {
     const shapes: Partial<Shape>[] = [];
@@ -109,7 +125,7 @@ export function TempoChart({
         y0: 0,
         y1: 1,
         layer: "below",
-        fillcolor: "rgba(245, 158, 11, 0.14)",
+        fillcolor: palette.amberFillTempo,
         line: { width: 0 },
       });
     }
@@ -127,40 +143,45 @@ export function TempoChart({
           y0: 0,
           y1: 1,
           layer: "below",
-          fillcolor: "rgba(24, 24, 27, 0.08)",
-          line: { color: "rgba(24, 24, 27, 0.78)", width: 1.5 },
+          fillcolor: palette.selectedFill,
+          line: { color: palette.selectedLine, width: 1.5 },
         });
       }
     }
 
-    // Subtle bar boundary lines when <= 24 bars are visible
+    // Subtle horizontal reference range band (-flag_tempo_pct ~ +flag_tempo_pct)
+    shapes.push({
+      type: "rect",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: -flagTempoPct,
+      y1: flagTempoPct,
+      layer: "below",
+      fillcolor: palette.safeBandFill,
+      line: { width: 0 },
+    });
+
+    // Adaptive bar-based vertical guide lines & x-axis ticks (works for any song length)
     const viewRange = xRange ?? fullBounds;
-    const visibleBars = result.bars.filter(
-      (b) => b.ref_start >= viewRange[0] - 0.01 && b.ref_start <= viewRange[1] + 0.01
-    );
-    if (visibleBars.length > 0 && visibleBars.length <= 24) {
-      for (const b of visibleBars) {
+    const barAxis = buildAdaptiveBarAxis(result.bars, viewRange, refOrigin);
+    if (barAxis) {
+      for (const lb of barAxis.lineBars) {
         shapes.push({
           type: "line",
           xref: "x",
           yref: "paper",
-          x0: b.ref_start,
-          x1: b.ref_start,
+          x0: lb.x,
+          x1: lb.x,
           y0: 0,
           y1: 1,
           layer: "below",
-          line: { color: "rgba(148, 163, 184, 0.35)", width: 1, dash: "dot" },
-        });
-        annotations.push({
-          xref: "x",
-          yref: "paper",
-          x: b.ref_start,
-          y: 1.01,
-          text: `${b.bar}m`,
-          showarrow: false,
-          xanchor: "left",
-          yanchor: "bottom",
-          font: { size: 9, color: "#64748b" },
+          line: {
+            color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
+            width: lb.isPhrase ? 1.2 : 0.9,
+            dash: lb.isPhrase ? "solid" : "dot",
+          },
         });
       }
     }
@@ -174,7 +195,7 @@ export function TempoChart({
       x1: 1,
       y0: 0,
       y1: 0,
-      line: { color: "#475569", width: 1.5 },
+      line: { color: palette.zeroLine, width: 1.5 },
     });
 
     // +flag_tempo_pct and -flag_tempo_pct reference lines
@@ -187,7 +208,7 @@ export function TempoChart({
         x1: 1,
         y0: flagTempoPct,
         y1: flagTempoPct,
-        line: { color: "#d97706", width: 1.25, dash: "dash" },
+        line: { color: palette.amberDash, width: 1.25, dash: "dash" },
       },
       {
         type: "line",
@@ -197,7 +218,7 @@ export function TempoChart({
         x1: 1,
         y0: -flagTempoPct,
         y1: -flagTempoPct,
-        line: { color: "#d97706", width: 1.25, dash: "dash" },
+        line: { color: palette.amberDash, width: 1.25, dash: "dash" },
       }
     );
 
@@ -216,81 +237,180 @@ export function TempoChart({
         yref: "y",
         x: 0.995,
         y: flagTempoPct,
-        text: `+${flagTempoPct}%`,
+        text: `+${flagTempoPct}% 기준`,
         showarrow: false,
         xanchor: "right",
         yanchor: "bottom",
-        font: { size: 12, color: "#b45309" },
+        font: { size: 11, color: palette.amberText },
+      },
+      {
+        xref: "paper",
+        yref: "y",
+        x: 0.995,
+        y: 0,
+        text: "0% 원곡",
+        showarrow: false,
+        xanchor: "right",
+        yanchor: "bottom",
+        font: { size: 10.5, color: palette.barLabelStrong },
       },
       {
         xref: "paper",
         yref: "y",
         x: 0.995,
         y: -flagTempoPct,
-        text: `-${flagTempoPct}%`,
+        text: `-${flagTempoPct}% 기준`,
         showarrow: false,
         xanchor: "right",
         yanchor: "top",
-        font: { size: 12, color: "#b45309" },
+        font: { size: 11, color: palette.amberText },
       },
       {
         xref: "paper",
         yref: "paper",
         x: 0.01,
         y: 0.98,
-        text: "▲ 기준 음원보다 빠름 (달림)",
+        text: "▲ 원곡보다 빠름 (달림)",
         showarrow: false,
         xanchor: "left",
         yanchor: "top",
-        font: { size: 12, color: "#18181b" },
-        bgcolor: "rgba(255, 255, 255, 0.88)",
+        font: { size: 11.5, color: palette.text },
+        bgcolor: palette.annoBg,
       },
       {
         xref: "paper",
         yref: "paper",
         x: 0.01,
         y: 0.02,
-        text: "▼ 기준 음원보다 느림 (처짐)",
+        text: "▼ 원곡보다 느림 (처짐)",
         showarrow: false,
         xanchor: "left",
         yanchor: "bottom",
-        font: { size: 12, color: "#b45309" },
-        bgcolor: "rgba(255, 255, 255, 0.85)",
+        font: { size: 11.5, color: palette.amberText },
+        bgcolor: palette.annoBgMuted,
       }
     );
 
+    const xAxisBase = barAxis
+      ? {
+          tickmode: "array" as const,
+          tickvals: barAxis.tickvals,
+          ticktext: barAxis.ticktext,
+          showgrid: false,
+          tickfont: { size: 11, color: palette.barLabelStrong },
+          title: {
+            text:
+              refOrigin > 0
+                ? `마디 (원본 시작 ${formatClock(refOrigin, true)})`
+                : "마디 (기준 시각)",
+            standoff: 10,
+          },
+        }
+      : {
+          gridcolor: palette.grid,
+          title: {
+            text:
+              refOrigin > 0
+                ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
+                : "기준 음원 시각 (초)",
+          },
+        };
+
     return {
-      height: 274,
-      margin: { t: 26, r: 22, b: 46, l: 64 },
+      height: 292,
+      margin: { t: 18, r: 22, b: barAxis ? 68 : 48, l: 64 },
       paper_bgcolor: "transparent",
-      plot_bgcolor: "#ffffff",
+      plot_bgcolor: palette.plotBg,
       font: {
         family: "'BusanDandiGothic', -apple-system, sans-serif",
         size: 13,
-        color: "#18181b",
+        color: palette.text,
+      },
+      hoverlabel: {
+        bgcolor: palette.hoverBg,
+        bordercolor: palette.hoverBorder,
+        font: { color: palette.hoverText, family: "'BusanDandiGothic', sans-serif" },
       },
       showlegend: false,
       hovermode: "closest",
       xaxis: {
-        title: {
-          text:
-            refOrigin > 0
-              ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
-              : "기준 음원 시각 (초)",
-        },
-        gridcolor: "#ece4e3",
+        ...xAxisBase,
         zeroline: false,
       },
       yaxis: {
         title: { text: "템포 차이 (%)" },
-        gridcolor: "#ece4e3",
+        gridcolor: palette.grid,
         zeroline: false,
         range: [-maxAbsY, maxAbsY],
       },
       shapes,
       annotations,
     };
-  }, [result, selectedSection, flagTempoPct, xRange, fullBounds, refOrigin]);
+  }, [result, selectedSection, flagTempoPct, xRange, fullBounds, refOrigin, palette]);
+
+  const hoveredTempoPoint = useMemo(() => {
+    if (!hoverInfo || hoverInfo.traceIndex !== 0) return null;
+    return result.tempo[hoverInfo.pointIndex] ?? null;
+  }, [hoverInfo, result.tempo]);
+
+  const tooltipOverlay =
+    hoverInfo && hoveredTempoPoint ? (
+      <div
+        className="chart-tooltip-card"
+        style={getTooltipCardStyle(hoverInfo)}
+        role="status"
+      >
+        <div className="chart-tooltip-head">
+          <span className="chart-tooltip-title">
+            {hoveredTempoPoint.bar_start}–{hoveredTempoPoint.bar_end}마디
+          </span>
+          <span
+            className={`pill ${
+              hoveredTempoPoint.tempo_dev_pct !== null &&
+              Math.abs(hoveredTempoPoint.tempo_dev_pct) > flagTempoPct
+                ? "pill-warn"
+                : "pill-ok"
+            }`}
+          >
+            {hoveredTempoPoint.tempo_dev_pct !== null &&
+            Math.abs(hoveredTempoPoint.tempo_dev_pct) > flagTempoPct
+              ? `±${flagTempoPct}% 초과`
+              : "기준 범위 내"}
+          </span>
+        </div>
+        <div
+          className={`chart-tooltip-value ${
+            hoveredTempoPoint.tempo_dev_pct !== null &&
+            Math.abs(hoveredTempoPoint.tempo_dev_pct) > flagTempoPct
+              ? "is-warn"
+              : ""
+          }`}
+        >
+          {formatPct(hoveredTempoPoint.tempo_dev_pct, true)}
+          {hoveredTempoPoint.tempo_dev_pct !== null && (
+            <span className="chart-tooltip-dir">
+              {getTempoDirectionWord(hoveredTempoPoint.tempo_dev_pct)}
+            </span>
+          )}
+        </div>
+        <div className="chart-tooltip-meta">
+          <span>
+            기준 시각 {formatSec(hoveredTempoPoint.ref_center_sec)}
+            {refOrigin > 0
+              ? ` (${formatClock(refOrigin + hoveredTempoPoint.ref_center_sec, true)})`
+              : ""}
+          </span>
+          <span>
+            {(() => {
+              const perfBpm = getPerfBpm(bpmRef, hoveredTempoPoint.tempo_dev_pct);
+              return perfBpm !== null
+                ? `환산 ${perfBpm.toFixed(1)} BPM (원곡 ${bpmRef.toFixed(1)} BPM)`
+                : "속도 계산 불가";
+            })()}
+          </span>
+        </div>
+      </div>
+    ) : null;
 
   return (
     <article className="panel chart-card">
@@ -326,6 +446,11 @@ export function TempoChart({
           xRange={xRange}
           defaultXRange={fullBounds}
           onXRangeChange={onXRangeChange}
+          scrubX={scrubX}
+          onScrubXChange={onScrubXChange}
+          onHoverPoint={setHoverInfo}
+          hideNativeHoverText
+          overlay={tooltipOverlay}
         />
       )}
     </article>

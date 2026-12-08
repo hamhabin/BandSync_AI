@@ -79,7 +79,7 @@
   & .bsrg-chart {
     position: relative;
     z-index: 1;
-    --ss-accent: #111113;
+    --ss-accent: var(--ss-text-strong);
   }
 
   & .bsrg-limit {
@@ -92,12 +92,12 @@
 
   & .bsrg-limit-zero {
     top: 18%;
-    border-color: rgba(17, 17, 19, 0.2);
+    border-color: var(--bs-ref-zero);
   }
 
   & .bsrg-limit-warn {
     top: 56%;
-    border-color: rgba(180, 83, 9, 0.45);
+    border-color: var(--bs-ref-warn);
   }
 
   & .bsrg-delta-dot {
@@ -106,7 +106,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: rgba(17, 17, 19, 0.35);
+    background: var(--bs-dot-muted);
     transform: translate(-50%, -50%);
     transition:
       transform 0.18s ease,
@@ -114,17 +114,17 @@
   }
 
   & .bsrg-delta-dot[data-over] {
-    background: rgba(220, 38, 38, 0.72);
+    background: var(--bs-dot-over);
   }
 
   & .bsrg-delta-dot[data-focused] {
     transform: translate(-50%, -50%) scale(1.45);
-    background: #111113;
+    background: var(--bs-dot);
   }
 
   & .bsrg-delta-dot[data-over][data-focused] {
-    background: #dc2626;
-    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+    background: var(--ss-danger);
+    box-shadow: 0 0 0 3px var(--bs-dot-ring);
   }
 
   & .bsrg-hair {
@@ -133,7 +133,7 @@
     bottom: 0;
     width: 1px;
     margin-left: -0.5px;
-    background: rgba(17, 17, 19, 0.22);
+    background: var(--bs-hair);
     opacity: 0;
     transition: opacity 0.15s ease;
     pointer-events: none;

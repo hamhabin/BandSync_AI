@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Annotations, Data, Layout, Shape } from "plotly.js";
 import {
+  describeSixteenthRatio,
   formatClock,
+  formatMs,
   formatSec,
   getDeltaDirectionWord,
   getSectionTimeRange,
@@ -10,14 +12,22 @@ import {
   mergeIntervals,
   sectionKey,
 } from "../lib/analysis";
+import {
+  buildAdaptiveBarAxis,
+  getChartPalette,
+  getTooltipCardStyle,
+} from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 import type { AnalyzeResult, SectionMetrics } from "../types/analyze";
-import { PlotlyChart } from "./PlotlyChart";
+import { PlotlyChart, type PlotlyHoverInfo } from "./PlotlyChart";
 
 interface TimingChartProps {
   result: AnalyzeResult;
   xRange: [number, number] | null;
   selectedSection: SectionMetrics | null;
   onXRangeChange: (range: [number, number] | null) => void;
+  scrubX?: number | null;
+  onScrubXChange?: (x: number | null) => void;
 }
 
 export function TimingChart({
@@ -25,7 +35,12 @@ export function TimingChart({
   xRange,
   selectedSection,
   onXRangeChange,
+  scrubX = null,
+  onScrubXChange,
 }: TimingChartProps) {
+  const { theme } = useTheme();
+  const palette = useMemo(() => getChartPalette(theme), [theme]);
+  const [hoverInfo, setHoverInfo] = useState<PlotlyHoverInfo | null>(null);
   const { flagDeltaMs, matchWindowMs } = getThresholds(result);
   const fullBounds = useMemo(() => getTimelineBounds(result), [result]);
   const refOrigin = result.meta.ref.range[0];
@@ -51,11 +66,11 @@ export function TimingChart({
         x: result.events.map((e) => e.t_ref),
         y: result.events.map((e) => e.delta_ms),
         marker: {
-          size: 8,
+          size: 8.5,
           color: result.events.map((e) =>
-            Math.abs(e.delta_ms) > flagDeltaMs ? "#dc2626" : "#18181b"
+            Math.abs(e.delta_ms) > flagDeltaMs ? palette.red : palette.ink
           ),
-          line: { color: "#ffffff", width: 1 },
+          line: { color: palette.markerRing, width: 1.2 },
         },
         customdata: result.events.map((e) => {
           const refTime =
@@ -95,8 +110,8 @@ export function TimingChart({
         y: result.unmatched_ref.map(() => railY),
         marker: {
           symbol: "x",
-          size: 7,
-          color: "#64748b",
+          size: 7.5,
+          color: palette.unmatched,
           opacity: 0.85,
         },
         customdata: result.unmatched_ref.map((t) =>
@@ -121,6 +136,7 @@ export function TimingChart({
     maxAbsDelta,
     refOrigin,
     perfOrigin,
+    palette,
   ]);
 
   const layout = useMemo<Partial<Layout>>(() => {
@@ -158,7 +174,7 @@ export function TimingChart({
         y0: 0,
         y1: 1,
         layer: "below",
-        fillcolor: "rgba(245, 158, 11, 0.12)",
+        fillcolor: palette.amberFillTiming,
         line: { width: 0 },
       });
     }
@@ -172,7 +188,7 @@ export function TimingChart({
         y0: 0,
         y1: 1,
         layer: "below",
-        fillcolor: "rgba(147, 51, 234, 0.11)",
+        fillcolor: palette.lowCovFill,
         line: { width: 0 },
       });
     }
@@ -186,7 +202,7 @@ export function TimingChart({
         y0: 0,
         y1: 1,
         layer: "below",
-        fillcolor: "rgba(239, 68, 68, 0.13)",
+        fillcolor: palette.redFill,
         line: { width: 0 },
       });
     }
@@ -204,40 +220,45 @@ export function TimingChart({
           y0: 0,
           y1: 1,
           layer: "below",
-          fillcolor: "rgba(24, 24, 27, 0.08)",
-          line: { color: "rgba(24, 24, 27, 0.8)", width: 1.5 },
+          fillcolor: palette.selectedFill,
+          line: { color: palette.selectedLine, width: 1.5 },
         });
       }
     }
 
-    // Subtle bar boundary lines when <= 24 bars are visible
+    // Subtle horizontal reference range band (-flag_delta_ms ~ +flag_delta_ms)
+    shapes.push({
+      type: "rect",
+      xref: "paper",
+      yref: "y",
+      x0: 0,
+      x1: 1,
+      y0: -flagDeltaMs,
+      y1: flagDeltaMs,
+      layer: "below",
+      fillcolor: palette.safeBandFill,
+      line: { width: 0 },
+    });
+
+    // Adaptive bar-based vertical guide lines & x-axis ticks
     const viewRange = xRange ?? fullBounds;
-    const visibleBars = result.bars.filter(
-      (b) => b.ref_start >= viewRange[0] - 0.01 && b.ref_start <= viewRange[1] + 0.01
-    );
-    if (visibleBars.length > 0 && visibleBars.length <= 24) {
-      for (const b of visibleBars) {
+    const barAxis = buildAdaptiveBarAxis(result.bars, viewRange, refOrigin);
+    if (barAxis) {
+      for (const lb of barAxis.lineBars) {
         shapes.push({
           type: "line",
           xref: "x",
           yref: "paper",
-          x0: b.ref_start,
-          x1: b.ref_start,
+          x0: lb.x,
+          x1: lb.x,
           y0: 0,
           y1: 1,
           layer: "below",
-          line: { color: "rgba(148, 163, 184, 0.35)", width: 1, dash: "dot" },
-        });
-        annotations.push({
-          xref: "x",
-          yref: "paper",
-          x: b.ref_start,
-          y: 1.01,
-          text: `${b.bar}m`,
-          showarrow: false,
-          xanchor: "left",
-          yanchor: "bottom",
-          font: { size: 9, color: "#64748b" },
+          line: {
+            color: lb.isPhrase ? palette.barPhraseLine : palette.barLine,
+            width: lb.isPhrase ? 1.2 : 0.9,
+            dash: lb.isPhrase ? "solid" : "dot",
+          },
         });
       }
     }
@@ -251,7 +272,7 @@ export function TimingChart({
       x1: 1,
       y0: 0,
       y1: 0,
-      line: { color: "#475569", width: 1.2 },
+      line: { color: palette.zeroLine, width: 1.2 },
     });
 
     // +flag_delta_ms and -flag_delta_ms dashed reference lines
@@ -264,7 +285,7 @@ export function TimingChart({
         x1: 1,
         y0: flagDeltaMs,
         y1: flagDeltaMs,
-        line: { color: "#dc2626", width: 1.25, dash: "dash" },
+        line: { color: palette.red, width: 1.25, dash: "dash" },
       },
       {
         type: "line",
@@ -274,7 +295,7 @@ export function TimingChart({
         x1: 1,
         y0: -flagDeltaMs,
         y1: -flagDeltaMs,
-        line: { color: "#dc2626", width: 1.25, dash: "dash" },
+        line: { color: palette.red, width: 1.25, dash: "dash" },
       }
     );
 
@@ -285,22 +306,33 @@ export function TimingChart({
         yref: "y",
         x: 0.995,
         y: flagDeltaMs,
-        text: `+${flagDeltaMs}ms`,
+        text: `+${flagDeltaMs}ms 기준`,
         showarrow: false,
         xanchor: "right",
         yanchor: "bottom",
-        font: { size: 10, color: "#b91c1c" },
+        font: { size: 11, color: palette.redText },
+      },
+      {
+        xref: "paper",
+        yref: "y",
+        x: 0.995,
+        y: 0,
+        text: "0ms 정박",
+        showarrow: false,
+        xanchor: "right",
+        yanchor: "bottom",
+        font: { size: 10.5, color: palette.barLabelStrong },
       },
       {
         xref: "paper",
         yref: "y",
         x: 0.995,
         y: -flagDeltaMs,
-        text: `-${flagDeltaMs}ms`,
+        text: `-${flagDeltaMs}ms 기준`,
         showarrow: false,
         xanchor: "right",
         yanchor: "top",
-        font: { size: 12, color: "#b91c1c" },
+        font: { size: 11, color: palette.redText },
       },
       {
         xref: "paper",
@@ -311,8 +343,8 @@ export function TimingChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "top",
-        font: { size: 12, color: "#b91c1c" },
-        bgcolor: "rgba(255, 255, 255, 0.85)",
+        font: { size: 11.5, color: palette.redText },
+        bgcolor: palette.annoBgMuted,
       },
       {
         xref: "paper",
@@ -323,48 +355,136 @@ export function TimingChart({
         showarrow: false,
         xanchor: "left",
         yanchor: "bottom",
-        font: { size: 12, color: "#18181b" },
-        bgcolor: "rgba(255, 255, 255, 0.88)",
+        font: { size: 11.5, color: palette.text },
+        bgcolor: palette.annoBg,
       }
     );
 
+    const xAxisBase = barAxis
+      ? {
+          tickmode: "array" as const,
+          tickvals: barAxis.tickvals,
+          ticktext: barAxis.ticktext,
+          showgrid: false,
+          tickfont: { size: 11, color: palette.barLabelStrong },
+          title: {
+            text:
+              refOrigin > 0
+                ? `마디 (원본 시작 ${formatClock(refOrigin, true)})`
+                : "마디 (기준 시각)",
+            standoff: 10,
+          },
+        }
+      : {
+          gridcolor: palette.grid,
+          title: {
+            text:
+              refOrigin > 0
+                ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
+                : "기준 음원 시각 (초)",
+          },
+        };
+
     return {
-      height: 316,
-      margin: { t: 58, r: 22, b: 46, l: 64 },
+      height: 334,
+      margin: { t: 48, r: 22, b: barAxis ? 68 : 48, l: 64 },
       paper_bgcolor: "transparent",
-      plot_bgcolor: "#ffffff",
+      plot_bgcolor: palette.plotBg,
       font: {
         family: "'BusanDandiGothic', -apple-system, sans-serif",
         size: 13,
-        color: "#18181b",
+        color: palette.text,
+      },
+      hoverlabel: {
+        bgcolor: palette.hoverBg,
+        bordercolor: palette.hoverBorder,
+        font: { color: palette.hoverText, family: "'BusanDandiGothic', sans-serif" },
       },
       legend: {
         orientation: "h",
         x: 0,
-        y: 1.24,
-        font: { size: 12 },
+        y: 1.18,
+        font: { size: 12, color: palette.text },
       },
       hovermode: "closest",
       xaxis: {
-        title: {
-          text:
-            refOrigin > 0
-              ? `분석 구간 시각 (초 · 원본 시작 ${formatClock(refOrigin, true)})`
-              : "기준 음원 시각 (초)",
-        },
-        gridcolor: "#ece4e3",
+        ...xAxisBase,
         zeroline: false,
       },
       yaxis: {
         title: { text: "박자 어긋남 δ (ms)" },
-        gridcolor: "#ece4e3",
+        gridcolor: palette.grid,
         zeroline: false,
         range: [-maxAbsDelta, maxAbsDelta],
       },
       shapes,
       annotations,
     };
-  }, [result, selectedSection, flagDeltaMs, maxAbsDelta, xRange, fullBounds, refOrigin]);
+  }, [result, selectedSection, flagDeltaMs, maxAbsDelta, xRange, fullBounds, refOrigin, palette]);
+
+  const tooltipOverlay = (() => {
+    if (!hoverInfo) return null;
+
+    if (hoverInfo.traceIndex === 1) {
+      const tUnmatched = result.unmatched_ref[hoverInfo.pointIndex];
+      if (tUnmatched === undefined) return null;
+      return (
+        <div
+          className="chart-tooltip-card"
+          style={getTooltipCardStyle(hoverInfo)}
+          role="status"
+        >
+          <div className="chart-tooltip-head">
+            <span className="chart-tooltip-title">미매칭 박자</span>
+            <span className="pill pill-outline">비교 제외</span>
+          </div>
+          <div className="chart-tooltip-meta">
+            <span>
+              기준 시각 {formatSec(tUnmatched)}
+              {refOrigin > 0
+                ? ` (${formatClock(refOrigin + tUnmatched, true)})`
+                : ""}
+            </span>
+            <span>소리 겹침·무음 또는 ±{matchWindowMs}ms 초과로 제외됨</span>
+          </div>
+        </div>
+      );
+    }
+
+    const ev = result.events[hoverInfo.pointIndex];
+    if (!ev) return null;
+    const isFlagged = Math.abs(ev.delta_ms) > flagDeltaMs;
+
+    return (
+      <div
+        className="chart-tooltip-card"
+        style={getTooltipCardStyle(hoverInfo)}
+        role="status"
+      >
+        <div className="chart-tooltip-head">
+          <span className="chart-tooltip-title">{ev.bar}마디</span>
+          <span className={`pill ${isFlagged ? "pill-danger" : "pill-ok"}`}>
+            {isFlagged ? `±${flagDeltaMs}ms 초과` : "기준 범위 내"}
+          </span>
+        </div>
+        <div className={`chart-tooltip-value ${isFlagged ? "is-danger" : ""}`}>
+          {formatMs(ev.delta_ms, true)}
+          <span className="chart-tooltip-dir">
+            {getDeltaDirectionWord(ev.delta_ms)}
+          </span>
+        </div>
+        <div className="chart-tooltip-meta">
+          <span>
+            {describeSixteenthRatio(ev.delta_ms, result.meta.bpm_ref) ??
+              "16분음표 비율 참고"}
+          </span>
+          <span>
+            기준 {formatSec(ev.t_ref)} → 합주 {formatSec(ev.t_perf)}
+          </span>
+        </div>
+      </div>
+    );
+  })();
 
   return (
     <article className="panel chart-card">
@@ -409,6 +529,11 @@ export function TimingChart({
           xRange={xRange}
           defaultXRange={fullBounds}
           onXRangeChange={onXRangeChange}
+          scrubX={scrubX}
+          onScrubXChange={onScrubXChange}
+          onHoverPoint={setHoverInfo}
+          hideNativeHoverText
+          overlay={tooltipOverlay}
         />
       )}
     </article>

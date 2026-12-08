@@ -7,7 +7,9 @@ import {
   getPerfBpm,
   getThresholds,
 } from "../lib/analysis";
+import { getChartPalette } from "../lib/chartTheme";
 import type { AnalysisSession } from "../lib/history";
+import { useTheme } from "../lib/theme";
 import type { AnalyzeResult } from "../types/analyze";
 
 interface TakeComparisonPanelProps {
@@ -245,6 +247,9 @@ export function TakeComparisonPanel({
     [visibleItems]
   );
 
+  const { theme } = useTheme();
+  const palette = useMemo(() => getChartPalette(theme), [theme]);
+
   const timingBarData: Data[] = useMemo(
     () => [
       {
@@ -254,7 +259,7 @@ export function TakeComparisonPanel({
         y: visibleItems.map((it) => it.result.summary.mae_ms),
         customdata: fullNames,
         hovertemplate: "%{customdata}<br>MAE: %{y:.1f} ms<extra></extra>",
-        marker: { color: "#18181b" },
+        marker: { color: palette.ink },
       },
       {
         type: "bar",
@@ -263,10 +268,10 @@ export function TakeComparisonPanel({
         y: visibleItems.map((it) => it.result.summary.sd_ms),
         customdata: fullNames,
         hovertemplate: "%{customdata}<br>SD: %{y:.1f} ms<extra></extra>",
-        marker: { color: "#71717a" },
+        marker: { color: palette.sdBar },
       },
     ],
-    [visibleItems, xLabels, fullNames]
+    [visibleItems, xLabels, fullNames, palette]
   );
 
   const timingBarLayout: Partial<Layout> = useMemo(() => {
@@ -277,18 +282,28 @@ export function TakeComparisonPanel({
     return {
       title: {
         text: "테이크별 박자 편차 비교 (ms · 낮을수록 기준에 가까움)",
-        font: { size: 13, color: "#111113" },
+        font: { size: 13, color: palette.text },
       },
       barmode: "group",
       height: 290,
       margin: { t: 44, r: 16, b: 56, l: 52 },
       paper_bgcolor: "rgba(0,0,0,0)",
-      plot_bgcolor: "#ffffff",
-      font: { family: "BusanDandiGothic, sans-serif", size: 11, color: "#111113" },
+      plot_bgcolor: palette.plotBg,
+      font: { family: "BusanDandiGothic, sans-serif", size: 12, color: palette.text },
+      hoverlabel: {
+        bgcolor: palette.hoverBg,
+        bordercolor: palette.hoverBorder,
+        align: "left",
+        font: {
+          color: palette.hoverText,
+          size: 13,
+          family: "'BusanDandiGothic', sans-serif",
+        },
+      },
       yaxis: {
         title: { text: "ms" },
         range: [0, Math.ceil(maxY * 1.15)],
-        gridcolor: "#ece4e3",
+        gridcolor: palette.grid,
         fixedrange: true,
       },
       xaxis: { fixedrange: true },
@@ -301,11 +316,11 @@ export function TakeComparisonPanel({
           x1: 1,
           y0: flagDeltaMs,
           y1: flagDeltaMs,
-          line: { color: "#dc2626", width: 1.5, dash: "dot" },
+          line: { color: palette.red, width: 1.5, dash: "dot" },
         },
       ],
     };
-  }, [visibleItems, flagDeltaMs]);
+  }, [visibleItems, flagDeltaMs, palette]);
 
   const tempoBarData: Data[] = useMemo(() => {
     const vals = visibleItems.map((it) => it.result.summary.tempo_dev_pct);
@@ -318,13 +333,15 @@ export function TakeComparisonPanel({
         customdata: fullNames,
         marker: {
           color: vals.map((v) =>
-            v !== null && Math.abs(v) > flagTempoPct ? "#dc2626" : "#18181b"
+            v !== null && Math.abs(v) > flagTempoPct
+              ? palette.amber
+              : palette.ink
           ),
         },
         hovertemplate: "%{customdata}<br>속도 차이: %{y:+.2f}%<extra></extra>",
       },
     ];
-  }, [visibleItems, xLabels, fullNames, flagTempoPct]);
+  }, [visibleItems, xLabels, fullNames, flagTempoPct, palette]);
 
   const tempoBarLayout: Partial<Layout> = useMemo(() => {
     const finiteAbs = visibleItems
@@ -336,19 +353,29 @@ export function TakeComparisonPanel({
     return {
       title: {
         text: "테이크별 전체 속도 차이 (% · 0%에 가까울수록 원곡 속도)",
-        font: { size: 13, color: "#111113" },
+        font: { size: 13, color: palette.text },
       },
       height: 290,
       margin: { t: 44, r: 16, b: 56, l: 52 },
       paper_bgcolor: "rgba(0,0,0,0)",
-      plot_bgcolor: "#ffffff",
-      font: { family: "BusanDandiGothic, sans-serif", size: 11, color: "#111113" },
+      plot_bgcolor: palette.plotBg,
+      font: { family: "BusanDandiGothic, sans-serif", size: 12, color: palette.text },
+      hoverlabel: {
+        bgcolor: palette.hoverBg,
+        bordercolor: palette.hoverBorder,
+        align: "left",
+        font: {
+          color: palette.hoverText,
+          size: 13,
+          family: "'BusanDandiGothic', sans-serif",
+        },
+      },
       yaxis: {
         title: { text: "%" },
         range: [-lim, lim],
         zeroline: true,
-        zerolinecolor: "#524d4e",
-        gridcolor: "#ece4e3",
+        zerolinecolor: palette.zeroLineBar,
+        gridcolor: palette.grid,
         fixedrange: true,
       },
       xaxis: { fixedrange: true },
@@ -361,7 +388,7 @@ export function TakeComparisonPanel({
           x1: 1,
           y0: flagTempoPct,
           y1: flagTempoPct,
-          line: { color: "#dc2626", width: 1.4, dash: "dot" },
+          line: { color: palette.amber, width: 1.4, dash: "dot" },
         },
         {
           type: "line",
@@ -370,11 +397,11 @@ export function TakeComparisonPanel({
           x1: 1,
           y0: -flagTempoPct,
           y1: -flagTempoPct,
-          line: { color: "#dc2626", width: 1.4, dash: "dot" },
+          line: { color: palette.amber, width: 1.4, dash: "dot" },
         },
       ],
     };
-  }, [visibleItems, flagTempoPct]);
+  }, [visibleItems, flagTempoPct, palette]);
 
   return (
     <section className="panel take-compare-panel" aria-label="반복 테이크 비교">

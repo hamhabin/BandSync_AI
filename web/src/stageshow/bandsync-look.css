@@ -1,14 +1,131 @@
-/* BandSync AI product look for Stageshow.
-   Maps BandSync's warm-blush monochrome editorial tokens (web/src/styles.css)
-   to Stageshow's --ss-* token system so every demo reads as BandSync AI. */
+/* BandSync AI product look for Stageshow — Dual Theme (Dark Film Noir Default + Light Editorial).
+   Maps BandSync tokens (web/src/styles.css) to Stageshow's --ss-* token system. */
 
-.look-bandsync .ss-stage {
+.look-bandsync .ss-stage,
+.look-bandsync .ss-stage[data-theme="dark"] {
+  /* Neutral matte film charcoal surfaces */
+  --ss-well: #111215;
+  --ss-canvas: #15161a;
+  --ss-surface: #1b1c21;
+  --ss-chrome: #1f2126;
+  --ss-raised: #26282e;
+
+  /* Neutral film-white placeholder inks */
+  --ss-ink-1: rgba(242, 241, 238, 0.055);
+  --ss-ink-2: rgba(242, 241, 238, 0.09);
+  --ss-ink-3: rgba(242, 241, 238, 0.13);
+  --ss-fill: #2c2e35;
+  --ss-ink-4: rgba(242, 241, 238, 0.19);
+  --ss-ink-5: rgba(242, 241, 238, 0.27);
+
+  /* Lines */
+  --ss-line: rgba(242, 241, 238, 0.1);
+  --ss-line-faint: rgba(242, 241, 238, 0.06);
+
+  /* Film-white typography inks */
+  --ss-text-strong: #f2f1ee;
+  --ss-text: #a6a7ab;
+  --ss-text-faint: #7b7d82;
+  --ss-icon: #c8c9cd;
+  --ss-icon-faint: #6c6e75;
+
+  /* Monochrome film-white primary accent */
+  --ss-accent: #f2f1ee;
+  --ss-accent-2: #a6a7ab;
+  --ss-accent-soft: rgba(242, 241, 238, 0.12);
+  --ss-accent-text: #f2f1ee;
+
+  /* Desaturated 35mm film semantic signals */
+  --ss-danger: #df6c6c;
+  --ss-danger-soft: rgba(223, 108, 108, 0.15);
+  --ss-danger-text: #eea0a0;
+
+  --ss-warning: #d6a468;
+  --ss-warning-soft: rgba(214, 164, 104, 0.14);
+  --ss-warning-text: #e6be8c;
+
+  --ss-success: #7ea8a2;
+  --ss-success-soft: rgba(126, 168, 162, 0.14);
+  --ss-success-text: #a4cac4;
+
+  --bs-purple: #7ea8a2;
+  --bs-purple-soft: rgba(126, 168, 162, 0.15);
+
+  /* BandSync Stageshow plot & interactive helpers */
+  --bs-plot-bg: #121316;
+  --bs-vinyl-dot-bg: radial-gradient(
+    circle at 50% 50%,
+    #f2f1ee 0%,
+    #f2f1ee 28%,
+    #0b0c0e 33%,
+    #0b0c0e 100%
+  );
+  --bs-vinyl-dot-border: 1px solid rgba(242, 241, 238, 0.25);
+  --bs-side-active: rgba(242, 241, 238, 0.08);
+  --bs-ref-zero: rgba(242, 241, 238, 0.24);
+  --bs-ref-warn: rgba(214, 164, 104, 0.5);
+  --bs-band-bg: rgba(223, 108, 108, 0.09);
+  --bs-band-line: rgba(223, 108, 108, 0.42);
+  --bs-zero-line: rgba(242, 241, 238, 0.16);
+  --bs-hl-bg: rgba(214, 164, 104, 0.1);
+  --bs-hl-line: rgba(214, 164, 104, 0.28);
+  --bs-dot: #f2f1ee;
+  --bs-dot-muted: rgba(242, 241, 238, 0.45);
+  --bs-dot-over: rgba(223, 108, 108, 0.85);
+  --bs-dot-ring: rgba(223, 108, 108, 0.26);
+  --bs-hair: rgba(242, 241, 238, 0.28);
+  --bs-row-hover-bg: #23252b;
+  --bs-row-hover-border: rgba(242, 241, 238, 0.22);
+  --bs-row-sel-bg: #282a31;
+  --bs-row-sel-border: rgba(242, 241, 238, 0.72);
+  --bs-row-sel-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --bs-take-best-shadow: 0 0 0 1px rgba(242, 241, 238, 0.24);
+  --bs-node-lit-border: rgba(242, 241, 238, 0.36);
+  --bs-node-lit-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --bs-delta-pill-bg: rgba(242, 241, 238, 0.12);
+
+  /* Typography */
+  --ss-font: "BusanDandiGothic", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans KR", sans-serif;
+  --ss-mono: "JetBrains Mono", "Fira Code", Consolas, ui-monospace, monospace;
+
+  /* Radii & density matching web/src/styles.css */
+  --ss-radius-sm: 6px;
+  --ss-radius-md: 8px;
+  --ss-radius-lg: 10px;
+  --ss-radius-window: 12px;
+  --ss-control: 32px;
+  --ss-row: 28px;
+
+  /* Clean dark surface step shadows */
+  --ss-shadow-hero:
+    0 0 0 1px rgba(242, 241, 238, 0.1),
+    0 28px 58px -12px rgba(0, 0, 0, 0.72),
+    0 12px 24px -10px rgba(0, 0, 0, 0.56);
+  --ss-shadow-satellite:
+    0 0 0 1px rgba(242, 241, 238, 0.18),
+    0 18px 36px -8px rgba(0, 0, 0, 0.72),
+    0 6px 14px -4px rgba(0, 0, 0, 0.45);
+  --ss-shadow-ground:
+    0 0 0 1px rgba(242, 241, 238, 0.09),
+    0 18px 40px -16px rgba(0, 0, 0, 0.65);
+}
+
+.look-bandsync .ss-stage[data-theme="light"] {
   /* Surfaces: warm-blush editorial ground & crisp paper cards */
   --ss-canvas: #faf5f4;
   --ss-surface: #ffffff;
   --ss-chrome: #fdf8f7;
   --ss-well: #f3e6e4;
   --ss-raised: #ffffff;
+
+  /* Neutral ink placeholder ramps for light mode */
+  --ss-ink-1: rgba(17, 17, 19, 0.05);
+  --ss-ink-2: rgba(17, 17, 19, 0.09);
+  --ss-ink-3: rgba(17, 17, 19, 0.13);
+  --ss-fill: #ece4e3;
+  --ss-ink-4: rgba(17, 17, 19, 0.22);
+  --ss-ink-5: rgba(17, 17, 19, 0.34);
 
   /* Lines */
   --ss-line: #e4dad9;
@@ -40,22 +157,41 @@
   --ss-success-soft: #f4f4f5;
   --ss-success-text: #18181b;
 
-  /* BandSync extra token for low_coverage */
   --bs-purple: #7e22ce;
   --bs-purple-soft: #faf5ff;
 
-  /* Typography */
-  --ss-font: "BusanDandiGothic", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "Noto Sans KR", sans-serif;
-  --ss-mono: "JetBrains Mono", "Fira Code", Consolas, ui-monospace, monospace;
-
-  /* Radii & density matching web/src/styles.css */
-  --ss-radius-sm: 6px;
-  --ss-radius-md: 8px;
-  --ss-radius-lg: 10px;
-  --ss-radius-window: 12px;
-  --ss-control: 32px;
-  --ss-row: 28px;
+  /* BandSync Stageshow plot & interactive helpers (Light) */
+  --bs-plot-bg: #fcfaf9;
+  --bs-vinyl-dot-bg: radial-gradient(
+    circle at 50% 50%,
+    #faf0ef 0%,
+    #faf0ef 26%,
+    #111113 30%,
+    #111113 100%
+  );
+  --bs-vinyl-dot-border: 1px solid rgba(17, 17, 19, 0.14);
+  --bs-side-active: rgba(17, 17, 19, 0.05);
+  --bs-ref-zero: rgba(17, 17, 19, 0.22);
+  --bs-ref-warn: rgba(180, 83, 9, 0.45);
+  --bs-band-bg: rgba(220, 38, 38, 0.055);
+  --bs-band-line: rgba(220, 38, 38, 0.35);
+  --bs-zero-line: rgba(17, 17, 19, 0.14);
+  --bs-hl-bg: rgba(180, 83, 9, 0.08);
+  --bs-hl-line: rgba(180, 83, 9, 0.22);
+  --bs-dot: #18181b;
+  --bs-dot-muted: rgba(17, 17, 19, 0.35);
+  --bs-dot-over: rgba(220, 38, 38, 0.72);
+  --bs-dot-ring: rgba(220, 38, 38, 0.2);
+  --bs-hair: rgba(17, 17, 19, 0.22);
+  --bs-row-hover-bg: #f5ecea;
+  --bs-row-hover-border: #c8bcbc;
+  --bs-row-sel-bg: #ffffff;
+  --bs-row-sel-border: #18181b;
+  --bs-row-sel-shadow: 0 2px 8px rgba(17, 17, 19, 0.08);
+  --bs-take-best-shadow: 0 0 0 1px var(--ss-line);
+  --bs-node-lit-border: #18181b;
+  --bs-node-lit-shadow: 0 4px 12px rgba(17, 17, 19, 0.06);
+  --bs-delta-pill-bg: #efe7e6;
 
   /* Refined editorial depth */
   --ss-shadow-hero:

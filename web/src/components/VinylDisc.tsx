@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { useTheme } from "../lib/theme";
 
 interface VinylDiscProps {
   className?: string;
@@ -19,6 +20,8 @@ export function VinylDisc({
   ariaHidden = true,
   spinGrooves = false,
 }: VinylDiscProps) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const uid = useId().replace(/:/g, "");
   const arcPathId = `vinyl-arc-${uid}`;
 
@@ -135,7 +138,7 @@ export function VinylDisc({
         />
       </svg>
 
-      {/* Layer 4: Rotating crisp white Monochrome center label */}
+      {/* Layer 4: Rotating matte film-ivory center label (high-contrast monochrome film look) */}
       <svg
         viewBox="0 0 500 500"
         className="vinyl-label-svg"
@@ -148,21 +151,31 @@ export function VinylDisc({
             d="M 250,322 A 72,72 0 1,1 250,178"
             fill="none"
           />
+          <radialGradient id={`label-grad-${uid}`} cx="38%" cy="34%" r="72%">
+            <stop offset="0%" stopColor="#f2f1ee" />
+            <stop offset="72%" stopColor="#e3e1dc" />
+            <stop offset="100%" stopColor="#d4d2cc" />
+          </radialGradient>
         </defs>
 
-        <circle cx="250" cy="250" r="88" fill="#ffffff" />
+        <circle
+          cx="250"
+          cy="250"
+          r="88"
+          fill={isDark ? `url(#label-grad-${uid})` : "#ffffff"}
+        />
         <circle
           cx="250"
           cy="250"
           r="81"
           fill="none"
-          stroke="#141416"
+          stroke={isDark ? "#141518" : "#141416"}
           strokeWidth="1"
-          strokeOpacity="0.72"
+          strokeOpacity={isDark ? "0.65" : "0.72"}
         />
 
         <text
-          fill="#3f3f46"
+          fill={isDark ? "#2d2f36" : "#3f3f46"}
           fontSize="6.6"
           letterSpacing="2.2"
           fontWeight="500"
@@ -177,7 +190,7 @@ export function VinylDisc({
             x="14"
             y="26"
             textAnchor="middle"
-            fill="#0b0b0d"
+            fill={isDark ? "#0e0f11" : "#0b0b0d"}
             fontFamily="'LevelUp', 'BusanDandiGothic', sans-serif"
             fontSize="31"
             fontWeight="700"
@@ -186,12 +199,18 @@ export function VinylDisc({
           >
             B
           </text>
-          <rect x="0" y="31" width="28" height="3.6" fill="#0b0b0d" />
+          <rect
+            x="0"
+            y="31"
+            width="28"
+            height="3.6"
+            fill={isDark ? "#0e0f11" : "#0b0b0d"}
+          />
           <text
             x="14"
             y="43"
             textAnchor="middle"
-            fill="#18181b"
+            fill={isDark ? "#18191d" : "#18181b"}
             fontFamily="'LevelUp', 'BusanDandiGothic', sans-serif"
             fontSize="5.4"
             fontWeight="700"
@@ -203,7 +222,7 @@ export function VinylDisc({
             x="14"
             y="50"
             textAnchor="middle"
-            fill="#71717a"
+            fill={isDark ? "#5c5e66" : "#71717a"}
             fontSize="4.1"
             fontWeight="500"
             letterSpacing="0.8"
@@ -213,13 +232,13 @@ export function VinylDisc({
         </g>
 
         {/* Center spindle hole */}
-        <circle cx="250" cy="250" r="7.5" fill="#0b0b0d" />
+        <circle cx="250" cy="250" r="7.5" fill={isDark ? "#0e0f11" : "#0b0b0d"} />
         <circle
           cx="250"
           cy="250"
           r="9.2"
           fill="none"
-          stroke="#d4d4d8"
+          stroke={isDark ? "#a6a7ab" : "#d4d4d8"}
           strokeWidth="0.9"
         />
       </svg>

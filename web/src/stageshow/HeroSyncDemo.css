@@ -45,13 +45,8 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: radial-gradient(
-      circle at 50% 50%,
-      #faf0ef 0%,
-      #faf0ef 26%,
-      #111113 30%,
-      #111113 100%
-    );
+    background: var(--bs-vinyl-dot-bg);
+    border: var(--bs-vinyl-dot-border);
     flex: none;
   }
 
@@ -70,7 +65,7 @@
   }
 
   & .bsh-side-item[data-active] {
-    background: rgba(17, 17, 19, 0.05);
+    background: var(--bs-side-active);
   }
 
   /* Dashboard interior */
@@ -214,7 +209,7 @@
   & .bsh-tempo-svg {
     position: relative;
     z-index: 1;
-    --ss-accent: #111113;
+    --ss-accent: var(--ss-text-strong);
   }
 
   & .bsh-ref-line {
@@ -228,12 +223,12 @@
 
   & .bsh-ref-zero {
     top: 24%;
-    border-color: rgba(17, 17, 19, 0.22);
+    border-color: var(--bs-ref-zero);
   }
 
   & .bsh-ref-warn {
     top: 56%;
-    border-color: rgba(180, 83, 9, 0.45);
+    border-color: var(--bs-ref-warn);
   }
 
   /* Timing deviation scatter plot */
@@ -241,7 +236,7 @@
     position: relative;
     height: 76px;
     border-radius: 6px;
-    background: #fcfaf9;
+    background: var(--bs-plot-bg);
     overflow: hidden;
   }
 
@@ -254,18 +249,18 @@
     left: 0;
     right: 0;
     height: 22%;
-    background: rgba(220, 38, 38, 0.055);
+    background: var(--bs-band-bg);
     pointer-events: none;
   }
 
   & .bsh-band--top {
     top: 0;
-    border-bottom: 1px dashed rgba(220, 38, 38, 0.35);
+    border-bottom: 1px dashed var(--bs-band-line);
   }
 
   & .bsh-band--bottom {
     bottom: 0;
-    border-top: 1px dashed rgba(220, 38, 38, 0.35);
+    border-top: 1px dashed var(--bs-band-line);
   }
 
   & .bsh-zero-line {
@@ -273,7 +268,7 @@
     left: 0;
     right: 0;
     top: 50%;
-    border-top: 1px solid rgba(17, 17, 19, 0.14);
+    border-top: 1px solid var(--bs-zero-line);
     pointer-events: none;
   }
 
@@ -283,15 +278,15 @@
     bottom: 0;
     left: 28%;
     width: 38%;
-    background: rgba(180, 83, 9, 0.08);
-    border-inline: 1px solid rgba(180, 83, 9, 0.22);
+    background: var(--bs-hl-bg);
+    border-inline: 1px solid var(--bs-hl-line);
     transition: opacity 0.35s ease;
   }
 
   & .bsh-dot {
     position: absolute;
     border-radius: 50%;
-    background: #18181b;
+    background: var(--bs-dot);
     transform: translate(-50%, -50%);
     transition:
       left 0.55s cubic-bezier(0.45, 0, 0.1, 1),
@@ -301,7 +296,7 @@
 
   & .bsh-dot[data-flagged] {
     background: var(--ss-danger);
-    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+    box-shadow: 0 0 0 2px var(--bs-dot-ring);
   }
 
   /* Problem section list */
@@ -355,14 +350,14 @@
   }
 
   & .bsh-sec-row[data-hover] {
-    background: #f5ecea;
-    border-color: #c8bcbc;
+    background: var(--bs-row-hover-bg);
+    border-color: var(--bs-row-hover-border);
   }
 
   & .bsh-sec-row[data-selected] {
-    background: #ffffff;
-    border-color: #18181b;
-    box-shadow: 0 2px 8px rgba(17, 17, 19, 0.08);
+    background: var(--bs-row-sel-bg);
+    border-color: var(--bs-row-sel-border);
+    box-shadow: var(--bs-row-sel-shadow);
   }
 
   & .bsh-sec-top {

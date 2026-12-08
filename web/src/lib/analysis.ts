@@ -265,3 +265,202 @@ export function formatSec(sec: number): string {
   }
   return `${sec.toFixed(1)}초`;
 }
+
+/** Find the bar containing time `t` (with tiny edge tolerance). */
+export function findBarAtTime(
+  bars: BarBoundary[],
+  t: number
+): BarBoundary | null {
+  if (bars.length === 0 || !Number.isFinite(t)) return null;
+  for (const b of bars) {
+    if (t >= b.ref_start - 1e-4 && t <= b.ref_end + 1e-4) {
+      return b;
+    }
+  }
+  // If slightly outside first/last bar, return nearest only if within 0.5s
+  const first = bars[0]!;
+  if (t < first.ref_start && first.ref_start - t <= 0.5) return first;
+  const last = bars[bars.length - 1]!;
+  if (t > last.ref_end && t - last.ref_end <= 0.5) return last;
+  return null;
+}
+
+/** Express a millisecond offset as an intuitive fraction/multiple of a 16th note. */
+export function describeSixteenthRatio(
+  ms: number | null,
+  bpmRef: number
+): string | null {
+  if (ms === null || !Number.isFinite(ms)) return null;
+  const sixteenthMs = getSixteenthNoteMs(bpmRef);
+  if (!(sixteenthMs > 0)) return null;
+  const ratio = Math.abs(ms) / sixteenthMs;
+
+  if (ratio < 0.05) {
+    return "16분음표의 5% 미만";
+  }
+  if (ratio >= 1.0) {
+    return `16분음표 약 ${ratio.toFixed(1)}칸`;
+  }
+  const pct = Math.round(ratio * 100);
+  if (ratio < 0.25) {
+    const denom = Math.max(4, Math.round(1 / ratio));
+    return `16분음표의 약 ${pct}% (약 1/${denom})`;
+  }
+  return `16분음표의 약 ${pct}%`;
+}
+
+/** Compare RMSE against MAE with both relative and absolute guards against small-MAE false positives. */
+export function describeRmseVsMae(
+  maeMs: number | null,
+  rmseMs: number | null
+): string {
+  if (
+    maeMs === null ||
+    rmseMs === null ||
+    !Number.isFinite(maeMs) ||
+    !Number.isFinite(rmseMs)
+  ) {
+    return "크게 튄 박자가 많을수록 상승";
+  }
+  const diff = rmseMs - maeMs;
+  const ratio = maeMs > 1 ? rmseMs / maeMs : 1;
+
+  if (diff >= 6 && ratio >= 1.35) {
+    return "평균보다 크게 튄 박자가 간헐적으로 포함됨";
+  }
+  if (diff >= 3 && ratio >= 1.18) {
+    return "일부 박자에 다소 큰 편차가 섞여 있음";
+  }
+  return "평균(MAE)과 큰 차이 없음 · 편차가 고르게 분포";
+}
+
+/** Deterministic 1-line objective summary for a 4-bar section card (SPEC §9 neutral tone). */
+export function describeSectionSummary(
+  sec: SectionMetrics,
+  thresholds: DisplayThresholds
+): string {
+  const hasLowCov = sec.flags.includes("low_coverage");
+  const hasTempo = sec.flags.includes("tempo");
+  const hasTiming = sec.flags.includes("timing");
+
+  const tempoWord =
+    sec.tempo_dev_pct !== null && Number.isFinite(sec.tempo_dev_pct)
+      ? `${Math.abs(sec.tempo_dev_pct).toFixed(1)}% ${sec.tempo_dev_pct > 0 ? "빠름" : "느림"}`
+      : null;
+
+  if (hasLowCov) {
+    const covPct = (sec.coverage * 100).toFixed(0);
+    const extras: string[] = [];
+    if (hasTempo && tempoWord) extras.push(`템포 ${tempoWord}`);
+    if (hasTiming && sec.mae_ms !== null) {
+      extras.push(`박자 평균 ${sec.mae_ms.toFixed(0)}ms`);
+    }
+    const suffix = extras.length > 0 ? ` (참고: ${extras.join(", ")})` : "";
+    return `매칭률 ${covPct}%로 낮아 이 구간 수치의 참고 신뢰도가 떨어질 수 있습니다${suffix}.`;
+  }
+
+  if (hasTempo && hasTiming) {
+    return `원곡 대비 속도가 ${tempoWord ?? "기준 초과"}이고, 개별 박자도 기준(±${thresholds.flagDeltaMs}ms)을 벗어남`;
+  }
+  if (hasTempo) {
+    return `원곡 대비 속도가 ${tempoWord ?? "기준 초과"} (개별 박자 흔들림은 기준 범위 내)`;
+  }
+  if (hasTiming) {
+    return `전체 속도는 기준 범위 내이나 개별 박자 편차가 ±${thresholds.flagDeltaMs}ms를 초과함`;
+  }
+  return `속도와 개별 박자 모두 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 내`;
+}
+
+/** Deterministic 1-2 sentence plain-language overview for non-statisticians (SPEC §9 compliant). */
+export function buildPlainOverview(result: AnalyzeResult): string {
+  const { summary, meta, sections } = result;
+  const thresholds = getThresholds(result);
+  const lowCov = hasGlobalLowCoverage(result);
+  const parts: string[] = [];
+
+  if (lowCov) {
+    parts.push(
+      `전체 박자 매칭률이 ${formatCoverage(summary.coverage)}로 권장 기준(${(thresholds.minCoverage * 100).toFixed(0)}%) 미만이어서 아래 수치의 참고 신뢰도가 낮을 수 있습니다.`
+    );
+  }
+
+  const hasTempo =
+    summary.tempo_dev_pct !== null && Number.isFinite(summary.tempo_dev_pct);
+  const hasMae = summary.mae_ms !== null && Number.isFinite(summary.mae_ms);
+
+  if (!hasTempo && !hasMae) {
+    parts.push(
+      "비교 가능한 박자 데이터가 부족해 전체 템포·박자 참고 지표를 계산하지 못했습니다."
+    );
+    return parts.join(" ");
+  }
+
+  const metricClauses: string[] = [];
+  if (hasTempo && summary.tempo_dev_pct !== null) {
+    const perfBpm = getPerfBpm(meta.bpm_ref, summary.tempo_dev_pct);
+    if (Math.abs(summary.tempo_dev_pct) < 0.3) {
+      metricClauses.push(
+        `기준 음원(${meta.bpm_ref.toFixed(1)} BPM)과 거의 같은 속도로 연주되었고`
+      );
+    } else {
+      const dir = summary.tempo_dev_pct > 0 ? "빠르게" : "느리게";
+      const bpmNote = perfBpm !== null ? ` (약 ${perfBpm.toFixed(1)} BPM)` : "";
+      metricClauses.push(
+        `기준 음원(${meta.bpm_ref.toFixed(1)} BPM) 대비 전체 속도가 약 ${Math.abs(summary.tempo_dev_pct).toFixed(1)}% ${dir}${bpmNote} 나타났으며`
+      );
+    }
+  }
+
+  if (hasMae && summary.mae_ms !== null) {
+    const ratioDesc = describeSixteenthRatio(summary.mae_ms, meta.bpm_ref);
+    const ratioNote = ratioDesc ? ` (${ratioDesc})` : "";
+    metricClauses.push(
+      `개별 박자는 평균 ${summary.mae_ms.toFixed(1)}ms${ratioNote} 차이를 보였습니다.`
+    );
+  } else if (metricClauses.length > 0) {
+    metricClauses[0] = metricClauses[0]!.replace(/(연주되었고|나타났으며)$/, "나타났습니다.");
+  }
+
+  if (metricClauses.length > 0) {
+    parts.push(metricClauses.join(" "));
+  }
+
+  const flagged = sections.filter(
+    (s) => s.flags.includes("tempo") || s.flags.includes("timing")
+  );
+  if (flagged.length > 0) {
+    const top = [...flagged].sort((a, b) => {
+      const scoreA =
+        (a.flags.includes("timing") ? 2 : 0) +
+        (a.flags.includes("tempo") ? 1 : 0) +
+        (a.mae_ms ?? 0) / 100;
+      const scoreB =
+        (b.flags.includes("timing") ? 2 : 0) +
+        (b.flags.includes("tempo") ? 1 : 0) +
+        (b.mae_ms ?? 0) / 100;
+      return scoreB - scoreA;
+    })[0]!;
+    const reasons: string[] = [];
+    if (top.flags.includes("tempo") && top.tempo_dev_pct !== null) {
+      reasons.push(`템포 이탈(${formatPct(top.tempo_dev_pct, true)})`);
+    }
+    if (top.flags.includes("timing") && top.mae_ms !== null) {
+      reasons.push(`박자 편차(${top.mae_ms.toFixed(1)}ms)`);
+    }
+    const reasonPhrase =
+      reasons.length === 2
+        ? `${reasons[0]}과 ${reasons[1]}가`
+        : top.flags.includes("timing")
+          ? `${reasons[0]}가`
+          : `${reasons[0]}이`;
+    parts.push(
+      `기준을 벗어난 구간은 ${flagged.length}곳이며, 특히 ${top.bar_start}–${top.bar_end}마디에서 ${reasonPhrase} 관찰되었습니다.`
+    );
+  } else if (sections.length > 0 && !lowCov) {
+    parts.push(
+      `모든 4마디 구간이 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 안에 머물렀습니다.`
+    );
+  }
+
+  return parts.join(" ");
+}

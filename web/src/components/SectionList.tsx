@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  describeSectionSummary,
   formatClock,
   formatCoverage,
   formatMs,
@@ -39,7 +40,8 @@ export function SectionList({
   onSelectSection,
 }: SectionListProps) {
   const [showAll, setShowAll] = useState(false);
-  const { flagDeltaMs, flagTempoPct, minCoverage } = getThresholds(result);
+  const thresholds = getThresholds(result);
+  const { flagDeltaMs, flagTempoPct, minCoverage } = thresholds;
   const refOrigin = result.meta.ref.range[0];
 
   const flaggedSections = result.sections.filter((s) => s.flags.length > 0);
@@ -140,11 +142,13 @@ export function SectionList({
                     </div>
                   </div>
 
-                  {hasLowCov && (
-                    <div className="low-cov-note">
-                      매칭률이 낮아 이 구간 수치는 부정확할 수 있습니다.
-                    </div>
-                  )}
+                  <p
+                    className={`section-plain-summary ${
+                      hasLowCov ? "is-low-cov" : ""
+                    }`}
+                  >
+                    {describeSectionSummary(sec, thresholds)}
+                  </p>
 
                   <div className="section-metrics-row">
                     <div className={`sec-metric ${isMaeOver ? "val-danger" : ""}`}>
