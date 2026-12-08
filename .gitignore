@@ -41,6 +41,13 @@ web/node_modules/
 web/dist/
 web/.vite/
 
+# Demo video (local-only, excluded from remote repo)
+video/
+*.mp4
+*.mkv
+*.mov
+*.webm
+
 # OS / Editors
 .DS_Store
 Thumbs.db
@@ -59,4 +66,5 @@ docs/workflow.md
 docs/handoff.md
 docs/review_queue.md
 docs/reviews/
+skills-lock.json
 
