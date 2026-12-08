@@ -88,6 +88,78 @@ def test_feedback_prompt_notes_omitted_flagged_sections() -> None:
     assert "외 2개 점검 구간 생략" in user_msg
 
 
+def test_feedback_excludes_no_onsets_only_sections_from_flagged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #2/#3 B1: 'no_onsets'/'arrangement_diff' sections are excluded from prompt & counts."""
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_MODEL", "exaone3.5:2.4b")
+
+    sample = _load_sample_result()
+    for sec in sample.sections:
+        sec.flags = []
+    sample.warnings = []
+    sample.summary.tempo_dev_pct = None
+    sample.sections[0].flags = ["no_onsets"]
+    sample.sections[0].mae_ms = None
+    sample.sections[0].rmse_ms = None
+    sample.sections[0].sd_ms = None
+    sample.sections[0].tempo_dev_pct = None
+    sample.sections[0].coverage = 0.0
+    if len(sample.sections) >= 2:
+        sample.sections[1].flags = ["arrangement_diff"]
+        sample.sections[1].mae_ms = None
+        sample.sections[1].tempo_dev_pct = None
+
+    messages = build_feedback_messages(sample)
+    user_msg = messages[1]["content"]
+    assert "[집중 점검 구간" not in user_msg
+    assert "[전체 구간 상태]" in user_msg
+    assert "no_onsets" not in user_msg
+    assert "arrangement_diff" not in user_msg
+    assert "속도 속도" not in user_msg
+    assert f"{sample.sections[0].bar_start}~{sample.sections[0].bar_end}마디" not in user_msg
+    if len(sample.sections) >= 2:
+        assert f"{sample.sections[1].bar_start}~{sample.sections[1].bar_end}마디" not in user_msg
+
+    class _FakeResp:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json() -> dict[str, Any]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "기준 음원 대비 참고 지표로 보면, 전체 합주가 안정적입니다."
+                        }
+                    }
+                ]
+            }
+
+    class _FakeClient:
+        def __init__(self, timeout: float = 180.0) -> None:
+            pass
+
+        def __enter__(self) -> _FakeClient:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def post(self, *_args: Any, **_kwargs: Any) -> _FakeResp:
+            return _FakeResp()
+
+    monkeypatch.setattr("api.feedback.httpx.Client", _FakeClient)
+
+    with TestClient(app) as client:
+        resp = client.post("/feedback", json=sample.model_dump())
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["flagged_sections_count"] == 0
+
+
 def test_post_feedback_success_with_mocked_ollama(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

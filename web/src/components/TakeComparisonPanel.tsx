@@ -522,8 +522,10 @@ export function TakeComparisonPanel({
                     item.result.meta.bpm_ref,
                     s.tempo_dev_pct
                   );
-                  const flaggedCount = item.result.sections.filter(
-                    (sec) => sec.flags.length > 0
+                  const flaggedCount = item.result.sections.filter((sec) =>
+                    sec.flags.some(
+                      (f) => f !== "no_onsets" && f !== "arrangement_diff"
+                    )
                   ).length;
                   const isActive = !item.isPreview && item.id === activeSessionId;
 

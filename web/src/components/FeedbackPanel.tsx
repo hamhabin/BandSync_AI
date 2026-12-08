@@ -78,7 +78,9 @@ export function FeedbackPanel({ sessionId, result }: FeedbackPanelProps) {
     setIsLoading(false);
   };
 
-  const flaggedCount = result.sections.filter((s) => s.flags.length > 0).length;
+  const flaggedCount = result.sections.filter((s) =>
+    s.flags.some((f) => f !== "no_onsets" && f !== "arrangement_diff")
+  ).length;
 
   return (
     <section className="panel feedback-panel" aria-label="AI 합주 피드백">

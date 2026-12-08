@@ -23,14 +23,67 @@ def _fit_tempo_ratio(t_ref: np.ndarray, t_perf: np.ndarray) -> tuple[float | Non
     return r, tempo_dev_pct
 
 
+def _in_intervals(t_arr: np.ndarray, intervals: list[tuple[float, float]]) -> np.ndarray:
+    """Return boolean mask of timestamps falling inside any `[start, end]` interval."""
+    if t_arr.size == 0 or not intervals:
+        return np.zeros(t_arr.size, dtype=bool)
+    mask = np.zeros(t_arr.size, dtype=bool)
+    for start, end in intervals:
+        mask |= (t_arr >= start) & (t_arr <= end)
+    return mask
+
+
+def _split_segment_masks(
+    t_ref: np.ndarray,
+    exclude_intervals: list[tuple[float, float]] | None,
+) -> list[np.ndarray]:
+    """Split `t_ref` into continuous non-excluded segment masks separated by gaps."""
+    if t_ref.size == 0:
+        return []
+    if not exclude_intervals:
+        return [np.ones(t_ref.size, dtype=bool)]
+
+    kept = ~_in_intervals(t_ref, exclude_intervals)
+    if not np.any(kept):
+        return []
+
+    masks: list[np.ndarray] = []
+    cur_start = -1e18
+    for ex_s, ex_e in sorted(exclude_intervals):
+        seg = kept & (t_ref >= cur_start) & (t_ref < ex_s)
+        if np.any(seg):
+            masks.append(seg)
+        cur_start = max(cur_start, ex_e)
+    tail = kept & (t_ref >= cur_start)
+    if np.any(tail):
+        masks.append(tail)
+    return masks
+
+
 def compute_tempo_windows(
     t_ref_path: np.ndarray,
     t_perf_path: np.ndarray,
     bars: list[BarBoundary],
     config: AnalysisConfig,
+    *,
+    exclude_intervals: list[tuple[float, float]] | None = None,
 ) -> tuple[list[TempoPoint], float | None]:
     """Compute sliding-bar tempo windows and overall summary `tempo_dev_pct` (SPEC §5.6)."""
-    _, summary_tempo_dev = _fit_tempo_ratio(t_ref_path, t_perf_path)
+    if not exclude_intervals:
+        _, summary_tempo_dev = _fit_tempo_ratio(t_ref_path, t_perf_path)
+    else:
+        seg_masks = _split_segment_masks(t_ref_path, exclude_intervals)
+        seg_r_weights: list[tuple[float, int]] = []
+        for seg in seg_masks:
+            r_seg, _ = _fit_tempo_ratio(t_ref_path[seg], t_perf_path[seg])
+            if r_seg is not None:
+                seg_r_weights.append((r_seg, int(np.sum(seg))))
+        if seg_r_weights:
+            total_w = sum(w for _, w in seg_r_weights)
+            r_mean = sum(r * w for r, w in seg_r_weights) / float(total_w)
+            summary_tempo_dev = float((1.0 / r_mean - 1.0) * 100.0) if r_mean > 1e-6 else None
+        else:
+            summary_tempo_dev = None
 
     if not bars:
         return [], summary_tempo_dev
@@ -44,6 +97,8 @@ def compute_tempo_windows(
     else:
         window_spans = [(0, n_bars - 1)]
 
+    seg_masks = _split_segment_masks(t_ref_path, exclude_intervals) if exclude_intervals else []
+
     tempo_points: list[TempoPoint] = []
     for s_idx, e_idx in window_spans:
         b_start = bars[s_idx]
@@ -52,8 +107,23 @@ def compute_tempo_windows(
         w_end = b_end.ref_end
         center = 0.5 * (w_start + w_end)
 
-        mask = (t_ref_path >= w_start) & (t_ref_path <= w_end)
-        r_val, dev_pct = _fit_tempo_ratio(t_ref_path[mask], t_perf_path[mask])
+        win_mask = (t_ref_path >= w_start) & (t_ref_path <= w_end)
+        if not exclude_intervals:
+            r_val, dev_pct = _fit_tempo_ratio(t_ref_path[win_mask], t_perf_path[win_mask])
+        else:
+            # Fit on the largest continuous non-excluded sub-segment inside the window
+            best_seg: np.ndarray | None = None
+            best_count = 0
+            for seg in seg_masks:
+                sub = win_mask & seg
+                cnt = int(np.sum(sub))
+                if cnt > best_count:
+                    best_count = cnt
+                    best_seg = sub
+            if best_seg is not None and best_count >= _MIN_DTW_POINTS:
+                r_val, dev_pct = _fit_tempo_ratio(t_ref_path[best_seg], t_perf_path[best_seg])
+            else:
+                r_val, dev_pct = None, None
         tempo_points.append(
             TempoPoint(
                 bar_start=b_start.bar,
@@ -98,12 +168,12 @@ def _timestamps_to_bar_coords(t_ref: np.ndarray, bars: list[BarBoundary]) -> np.
     return coords
 
 
-def compute_timing_deviations(
+def _compute_segment_timing_deviations(
     pairs: list[MatchedPair],
     bars: list[BarBoundary],
     config: AnalysisConfig,
 ) -> list[MatchedEvent]:
-    """Compute raw `dt`, moving-median `trend` (reflect/odd), and `delta = dt - trend` (ms)."""
+    """Compute timing deviations for a single continuous segment of matched pairs."""
     if not pairs:
         return []
 
@@ -170,3 +240,37 @@ def compute_timing_deviations(
             )
         )
     return events
+
+
+def compute_timing_deviations(
+    pairs: list[MatchedPair],
+    bars: list[BarBoundary],
+    config: AnalysisConfig,
+    *,
+    exclude_intervals: list[tuple[float, float]] | None = None,
+) -> list[MatchedEvent]:
+    """Compute raw `dt`, moving-median `trend` (reflect/odd), and `delta = dt - trend` (ms)."""
+    if not pairs:
+        return []
+    if not exclude_intervals:
+        return _compute_segment_timing_deviations(pairs, bars, config)
+
+    t_ref = np.array([p.t_ref for p in pairs], dtype=np.float64)
+    seg_masks = _split_segment_masks(t_ref, exclude_intervals)
+    all_events: list[MatchedEvent] = []
+    for seg_mask in seg_masks:
+        seg_pairs = [p for p, keep in zip(pairs, seg_mask, strict=True) if keep]
+        all_events.extend(_compute_segment_timing_deviations(seg_pairs, bars, config))
+
+    return [
+        MatchedEvent(
+            i=idx,
+            bar=ev.bar,
+            t_ref=ev.t_ref,
+            t_perf=ev.t_perf,
+            dt_ms=ev.dt_ms,
+            trend_ms=ev.trend_ms,
+            delta_ms=ev.delta_ms,
+        )
+        for idx, ev in enumerate(all_events)
+    ]

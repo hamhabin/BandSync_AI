@@ -52,6 +52,36 @@ class AnalysisConfig(BaseModel):
         le=1.0,
         description="Minimum alignment coverage before 'low_coverage' flag",
     )
+    arrangement_min_diff_sec: float = Field(
+        default=3.0,
+        gt=0.0,
+        le=30.0,
+        description="Minimum duration (sec) to report an arrangement discrepancy",
+    )
+    arrangement_stall_ratio: float = Field(
+        default=0.15,
+        ge=0.0,
+        lt=0.5,
+        description="Slope ratio threshold below which DTW path is treated as a stall",
+    )
+    arrangement_cost_sigma: float = Field(
+        default=3.0,
+        ge=1.0,
+        le=10.0,
+        description="MAD multiplier above median cosine cost for mismatch detection",
+    )
+    arrangement_min_cost: float = Field(
+        default=0.35,
+        gt=0.0,
+        le=1.0,
+        description="Minimum smoothed cosine distance floor for mismatch detection",
+    )
+    fadeout_min_drop_db: float = Field(
+        default=12.0,
+        gt=0.0,
+        le=60.0,
+        description="Minimum trailing RMS drop (dB) to detect reference fadeout",
+    )
 
     def with_overrides(self, **kwargs: Any) -> AnalysisConfig:
         """Return a fully validated copy with non-None parameter overrides applied."""
@@ -68,6 +98,7 @@ class AnalysisConfig(BaseModel):
             "dtw_hop": self.dtw_hop,
             "match_window_ms": self.match_window_ms,
             "trend_pad_mode": self.trend_pad_mode,
+            "beats_per_bar": self.beats_per_bar,
             "flag_delta_ms": self.flag_delta_ms,
             "flag_tempo_pct": self.flag_tempo_pct,
             "min_coverage": self.min_coverage,

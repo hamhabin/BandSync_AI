@@ -18,6 +18,7 @@ class DtwAlignment:
 
     t_ref_path: np.ndarray  # shape (P,), non-decreasing seconds
     t_perf_path: np.ndarray  # shape (P,), non-decreasing seconds
+    step_costs: np.ndarray  # shape (P,), local cosine distance in [0, 2]
     used_subseq: bool
     warnings: list[str]
 
@@ -71,26 +72,40 @@ def align_dtw(
     *,
     use_subseq: bool = False,
 ) -> DtwAlignment:
-    """Run cosine DTW (full or subsequence) and return start->end path in seconds."""
+    """Run cosine DTW (full or bidirectional subsequence) and return start->end path in seconds."""
     warnings: list[str] = []
     effective_subseq = bool(use_subseq)
 
-    # Guard SPEC pitfall: librosa subseq=True requires X.shape[1] <= Y.shape[1]
+    # Support bidirectional subsequence DTW: librosa subseq=True requires X.shape[1] <= Y.shape[1]
     if effective_subseq and ref_feat.shape[1] > perf_feat.shape[1]:
-        effective_subseq = False
-        warnings.append("subseq_fallback_ref_longer_than_perf")
+        _, wp = librosa.sequence.dtw(
+            X=perf_feat,
+            Y=ref_feat,
+            metric="cosine",
+            subseq=True,
+        )
+        wp_fwd = wp[::-1]
+        ref_frames = wp_fwd[:, 1]
+        perf_frames = wp_fwd[:, 0]
+    else:
+        _, wp = librosa.sequence.dtw(
+            X=ref_feat,
+            Y=perf_feat,
+            metric="cosine",
+            subseq=effective_subseq,
+        )
+        # librosa returns warping path in end -> start order; reverse to start -> end
+        wp_fwd = wp[::-1]
+        ref_frames = wp_fwd[:, 0]
+        perf_frames = wp_fwd[:, 1]
 
-    _, wp = librosa.sequence.dtw(
-        X=ref_feat,
-        Y=perf_feat,
-        metric="cosine",
-        subseq=effective_subseq,
-    )
-
-    # librosa returns warping path in end -> start order; reverse to start -> end
-    wp_fwd = wp[::-1]
-    ref_frames = wp_fwd[:, 0]
-    perf_frames = wp_fwd[:, 1]
+    r_vecs = ref_feat[:, ref_frames]
+    p_vecs = perf_feat[:, perf_frames]
+    r_norm = np.linalg.norm(r_vecs, axis=0)
+    p_norm = np.linalg.norm(p_vecs, axis=0)
+    dot = np.sum(r_vecs * p_vecs, axis=0)
+    cos_sim = dot / np.maximum(r_norm * p_norm, _EPS)
+    step_costs = np.clip(1.0 - cos_sim, 0.0, 2.0).astype(np.float64)
 
     t_ref_path = librosa.frames_to_time(ref_frames, sr=config.sr, hop_length=config.dtw_hop).astype(
         np.float64
@@ -102,6 +117,7 @@ def align_dtw(
     return DtwAlignment(
         t_ref_path=t_ref_path,
         t_perf_path=t_perf_path,
+        step_costs=step_costs,
         used_subseq=effective_subseq,
         warnings=warnings,
     )

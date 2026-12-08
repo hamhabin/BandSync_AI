@@ -6,7 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SectionFlag = Literal["timing", "tempo", "low_coverage"]
+SectionFlag = Literal["timing", "tempo", "low_coverage", "no_onsets", "arrangement_diff"]
+ArrangementDiffKind = Literal["ref_only", "perf_only", "mismatch"]
 
 
 class AudioTrackMeta(BaseModel):
@@ -28,6 +29,7 @@ class AnalysisMeta(BaseModel):
     ref: AudioTrackMeta
     perf: AudioTrackMeta
     bpm_ref: float = Field(gt=0.0)
+    fadeout_ref_sec: float | None = Field(default=None, ge=0.0)
 
 
 class SummaryMetrics(BaseModel):
@@ -48,6 +50,19 @@ class BarBoundary(BaseModel):
     bar: int = Field(ge=1)
     ref_start: float = Field(ge=0.0)
     ref_end: float = Field(ge=0.0)
+
+
+class BarsPreviewResponse(BaseModel):
+    """Response contract for POST /bars/preview (Issue #4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    duration_sec: float = Field(ge=0.0)
+    offset_sec: float = Field(ge=0.0)
+    bpm_ref: float = Field(gt=0.0)
+    beats_per_bar: int = Field(ge=1)
+    bars: list[BarBoundary]
 
 
 class TempoPoint(BaseModel):
@@ -85,6 +100,21 @@ class SectionMetrics(BaseModel):
     flags: list[SectionFlag] = Field(default_factory=list)
 
 
+class ArrangementDiff(BaseModel):
+    """Detected arrangement discrepancy between reference and performance (Issue #3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: ArrangementDiffKind
+    ref_start: float = Field(ge=0.0)
+    ref_end: float = Field(ge=0.0)
+    perf_start: float = Field(ge=0.0)
+    perf_end: float = Field(ge=0.0)
+    bar_start: int | None = Field(default=None, ge=1)
+    bar_end: int | None = Field(default=None, ge=1)
+    detail: str
+
+
 class AnalyzeResult(BaseModel):
     """Top-level JSON schema matching SPEC.md Section 6."""
 
@@ -97,4 +127,5 @@ class AnalyzeResult(BaseModel):
     events: list[MatchedEvent]
     unmatched_ref: list[float]
     sections: list[SectionMetrics]
+    arrangement_diffs: list[ArrangementDiff] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

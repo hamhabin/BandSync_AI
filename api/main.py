@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -24,9 +25,10 @@ from api.feedback import (
     generate_feedback,
 )
 from engine.config import DEFAULT_CONFIG
+from engine.features import preview_reference_bars
 from engine.io import AudioLoadError
 from engine.pipeline import analyze
-from engine.schema import AnalyzeResult
+from engine.schema import AnalyzeResult, BarsPreviewResponse
 
 logger = logging.getLogger(__name__)
 
@@ -95,15 +97,97 @@ def health() -> dict[str, bool]:
     return {"ok": True}
 
 
+@app.post("/bars/preview", response_model=BarsPreviewResponse)
+def preview_bars(
+    reference: UploadFile = File(...),  # noqa: B008
+    beats_per_bar: int | None = Form(default=None),
+    bpm_override: float | None = Form(default=None),
+    bar1_start_sec: float | None = Form(default=None),
+) -> BarsPreviewResponse:
+    """Preview reference bar boundaries in original audio coordinates (Issue #4)."""
+    ref_name = Path(reference.filename).name if reference.filename else "reference.wav"
+    try:
+        try:
+            cfg = DEFAULT_CONFIG.with_overrides(beats_per_bar=beats_per_bar)
+        except (ValidationError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid preview parameter: {exc}"
+            ) from exc
+
+        with tempfile.TemporaryDirectory(prefix="bandsync_preview_") as tmp_dir:
+            ref_path = Path(tmp_dir) / f"ref{_safe_suffix(ref_name)}"
+            _save_upload(reference, ref_path, label="reference")
+            ref_track, bpm_ref, bars = preview_reference_bars(
+                ref_path,
+                cfg,
+                bpm_override=bpm_override,
+                bar1_start_sec=bar1_start_sec,
+                filename=ref_name,
+            )
+            return BarsPreviewResponse(
+                filename=ref_track.filename,
+                duration_sec=ref_track.duration_sec,
+                offset_sec=ref_track.offset_sec,
+                bpm_ref=bpm_ref,
+                beats_per_bar=cfg.beats_per_bar,
+                bars=bars,
+            )
+    except HTTPException:
+        raise
+    except (AudioLoadError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        try:
+            reference.file.close()
+        except Exception:
+            pass
+
+
+def _parse_exclude_ranges(raw: str | None) -> list[tuple[float, float]] | None:
+    if raw is None or not raw.strip():
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid exclude_ref_ranges JSON: {exc}"
+        ) from exc
+    if not isinstance(parsed, list):
+        raise HTTPException(
+            status_code=400, detail="exclude_ref_ranges must be a JSON list of [start, end] pairs."
+        )
+    ranges: list[tuple[float, float]] = []
+    for item in parsed:
+        if not isinstance(item, list | tuple) or len(item) != 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Each exclude_ref_ranges item must be a [start_sec, end_sec] pair.",
+            )
+        try:
+            s_val, e_val = float(item[0]), float(item[1])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid numeric value in exclude_ref_ranges: {exc}"
+            ) from exc
+        ranges.append((s_val, e_val))
+    return ranges
+
+
 @app.post("/analyze", response_model=AnalyzeResult)
 def analyze_audio(
     reference: UploadFile = File(...),  # noqa: B008
     performance: UploadFile = File(...),  # noqa: B008
     ref_start: float | None = Form(default=None),
     ref_end: float | None = Form(default=None),
+    ref_bar_start: int | None = Form(default=None),
+    ref_bar_end: int | None = Form(default=None),
     perf_start: float | None = Form(default=None),
     perf_end: float | None = Form(default=None),
     use_subseq: bool = Form(default=False),
+    bpm_override: float | None = Form(default=None),
+    bar1_start_sec: float | None = Form(default=None),
+    exclude_ref_ranges: str | None = Form(default=None),
+    auto_exclude_arrangement: bool = Form(default=True),
     match_window_ms: float | None = Form(default=None),
     trend_pad_mode: Literal["reflect", "odd"] | None = Form(default=None),
     flag_delta_ms: float | None = Form(default=None),
@@ -146,6 +230,7 @@ def analyze_audio(
             _save_upload(reference, ref_path, label="reference")
             _save_upload(performance, perf_path, label="performance")
 
+            parsed_excludes = _parse_exclude_ranges(exclude_ref_ranges)
             return analyze(
                 ref_path,
                 perf_path,
@@ -157,6 +242,12 @@ def analyze_audio(
                 use_subseq=use_subseq,
                 ref_filename=ref_name,
                 perf_filename=perf_name,
+                ref_bar_start=ref_bar_start,
+                ref_bar_end=ref_bar_end,
+                bpm_override=bpm_override,
+                bar1_start_sec=bar1_start_sec,
+                exclude_ref_ranges=parsed_excludes,
+                auto_exclude_arrangement=auto_exclude_arrangement,
             )
     except HTTPException:
         raise

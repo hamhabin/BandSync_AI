@@ -9,7 +9,8 @@
       "trend_pad_mode": "odd",
       "flag_delta_ms": 50.0,
       "flag_tempo_pct": 5.0,
-      "min_coverage": 0.6
+      "min_coverage": 0.6,
+      "beats_per_bar": 4
     },
     "ref": {
       "filename": "ref_sample_120bpm.wav",
@@ -23,7 +24,8 @@
       "offset_sec": 1.8,
       "range": [0.0, 33.4]
     },
-    "bpm_ref": 120.0
+    "bpm_ref": 120.0,
+    "fadeout_ref_sec": null
   },
   "summary": {
     "mae_ms": 18.4,
@@ -115,5 +117,6 @@
       "flags": []
     }
   ],
+  "arrangement_diffs": [],
   "warnings": []
 }

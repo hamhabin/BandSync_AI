@@ -195,6 +195,10 @@ export function getFlagLabel(flag: SectionFlag): string {
       return "템포 이탈";
     case "low_coverage":
       return "매칭률 낮음 (참고 주의)";
+    case "no_onsets":
+      return "측정 불가 (박자 없음)";
+    case "arrangement_diff":
+      return "편곡 차이 (제외됨)";
   }
 }
 
@@ -340,6 +344,8 @@ export function describeSectionSummary(
   thresholds: DisplayThresholds
 ): string {
   const hasLowCov = sec.flags.includes("low_coverage");
+  const hasNoOnsets = sec.flags.includes("no_onsets");
+  const hasArrDiff = sec.flags.includes("arrangement_diff");
   const hasTempo = sec.flags.includes("tempo");
   const hasTiming = sec.flags.includes("timing");
 
@@ -347,6 +353,13 @@ export function describeSectionSummary(
     sec.tempo_dev_pct !== null && Number.isFinite(sec.tempo_dev_pct)
       ? `${Math.abs(sec.tempo_dev_pct).toFixed(1)}% ${sec.tempo_dev_pct > 0 ? "빠름" : "느림"}`
       : null;
+
+  if (hasArrDiff && !hasTempo && !hasTiming) {
+    return "편곡 차이 또는 제외 지정으로 인해 템포·박자 평가에서 제외된 구간입니다.";
+  }
+  if (hasNoOnsets && !hasTempo && !hasTiming) {
+    return "기준 음원에서 감지된 박자가 없는 무음·브레이크 구간입니다 (측정 불가).";
+  }
 
   if (hasLowCov) {
     const covPct = (sec.coverage * 100).toFixed(0);
