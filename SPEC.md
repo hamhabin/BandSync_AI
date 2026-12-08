@@ -152,6 +152,8 @@ Python 3.11+, librosa, numpy, scipy, pandas, soundfile, FastAPI, uvicorn, pytest
 - 구간 `mae_ms > flag_delta_ms` → `"timing"` 플래그
 - 구간 `|tempo_dev_pct| > flag_tempo_pct` → `"tempo"` 플래그
 - 구간 `coverage < min_coverage` → `"low_coverage"` 플래그 (이 구간 수치는 신뢰 낮음으로 표시)
+- 구간 내 기준 Onset이 0개(`n_ref == 0`) → `"no_onsets"` 플래그 (`"low_coverage"` 대신 부여, 무음·쉼표·브레이크 구간으로 측정 불가)
+- 편곡 차이(`ref_only`/`perf_only`/`mismatch`) 또는 다중 제외 구간과 겹침 → `"arrangement_diff"` 플래그 (템포·타이밍·매칭률 평가에서 제외)
 
 ---
 
