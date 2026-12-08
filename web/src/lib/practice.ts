@@ -1,9 +1,11 @@
 import {
+  formatBarRange,
   formatMs,
   formatPct,
   getPerfBpm,
   getSixteenthNoteMs,
   getThresholds,
+  hasProblemFlag,
 } from "./analysis";
 import type { AnalyzeResult, SectionMetrics } from "../types/analyze";
 
@@ -38,18 +40,14 @@ export function buildPracticeGuides(
   const bpmRef = result.meta.bpm_ref;
   const sixteenthMs = getSixteenthNoteMs(bpmRef);
   const { minCoverage } = getThresholds(result);
-  const flagged = result.sections.filter((sec) =>
-    sec.flags.some(
-      (flag) => flag !== "no_onsets" && flag !== "arrangement_diff"
-    )
-  );
+  const flagged = result.sections.filter(hasProblemFlag);
 
   const guides: SectionPracticeGuide[] = flagged.map((sec) => {
     const hasTempo = sec.flags.includes("tempo");
     const hasTiming = sec.flags.includes("timing");
     const hasLowCov = sec.flags.includes("low_coverage");
     const bpmPerf = getPerfBpm(bpmRef, sec.tempo_dev_pct);
-    const barLabel = `${sec.bar_start}–${sec.bar_end}마디`;
+    const barLabel = formatBarRange(sec.bar_start, sec.bar_end);
 
     if (hasLowCov) {
       return {

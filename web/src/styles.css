@@ -2588,6 +2588,56 @@ code:not(:where(.ss-stage *)) {
   font-weight: 700;
 }
 
+/* Issue #8: user-entered section group size (N마디 묶음) */
+.group-bars-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-bars-label,
+.group-bars-unit {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.group-bars-input {
+  width: 3.6em;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: inherit;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.group-bars-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.group-bars-input.is-invalid {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.group-bars-hint {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.group-bars-hint.is-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* Issue #7: chart x-axis unit toggle (마디 | 시간) */
 .axis-unit-toggle {
   align-items: center;

@@ -206,6 +206,11 @@ export function getFlagLabel(flag: SectionFlag): string {
  * Informational flags mark sections that were NOT evaluated (silence/break or
  * arrangement difference). They must not count as "problem" sections (#2, #3).
  */
+/** "5–8마디", or "16마디" when a group is a single bar (#8). */
+export function formatBarRange(barStart: number, barEnd: number): string {
+  return barStart === barEnd ? `${barStart}마디` : `${barStart}–${barEnd}마디`;
+}
+
 export function isInformationalFlag(flag: SectionFlag): boolean {
   return flag === "no_onsets" || flag === "arrangement_diff";
 }
@@ -480,7 +485,7 @@ export function buildPlainOverview(result: AnalyzeResult): string {
           ? `${reasons[0]}가`
           : `${reasons[0]}이`;
     parts.push(
-      `기준을 벗어난 구간은 ${flagged.length}곳이며, 특히 ${top.bar_start}–${top.bar_end}마디에서 ${reasonPhrase} 관찰되었습니다.`
+      `기준을 벗어난 구간은 ${flagged.length}곳이며, 특히 ${formatBarRange(top.bar_start, top.bar_end)}에서 ${reasonPhrase} 관찰되었습니다.`
     );
   } else if (sections.length > 0 && !lowCov) {
     parts.push(

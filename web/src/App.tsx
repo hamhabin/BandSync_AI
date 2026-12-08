@@ -24,6 +24,7 @@ import { BentoShowcase } from "./stageshow/BentoShowcase";
 import { HeroSyncDemo } from "./stageshow/HeroSyncDemo";
 import { ReadingGuideDemo } from "./stageshow/ReadingGuideDemo";
 import {
+  formatBarRange,
   formatSec,
   getPaddedZoomRange,
   getSectionTimeRange,
@@ -34,6 +35,11 @@ import {
 } from "./lib/analysis";
 import { analyzeAudio } from "./lib/api";
 import { useXAxisUnit } from "./lib/axisUnit";
+import {
+  effectiveGroupBars,
+  useSectionGroupBars,
+  withGroupedSections,
+} from "./lib/sectionGrouping";
 import {
   createApiSession,
   createDemoSession,
@@ -82,6 +88,7 @@ export function App() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [xUnit, setXUnit] = useXAxisUnit();
+  const [groupBars, setGroupBars] = useSectionGroupBars();
   const [insightTab, setInsightTab] = useState<InsightTab>("feedback");
   const [selectedSection, setSelectedSection] = useState<SectionMetrics | null>(
     null
@@ -102,7 +109,13 @@ export function App() {
     () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0],
     [sessions, activeSessionId]
   );
-  const result = activeSession.result;
+  // #8: sections are shown in non-overlapping groups of `groupBars` bars (frontend re-aggregation)
+  const result = useMemo(
+    () => withGroupedSections(activeSession.result, groupBars),
+    [activeSession.result, groupBars]
+  );
+  const totalBars = result.bars.length;
+  const appliedGroupBars = effectiveGroupBars(groupBars, totalBars);
   const hasApiResult = useMemo(
     () => sessions.some((s) => s.source === "api"),
     [sessions]
@@ -381,6 +394,15 @@ export function App() {
     []
   );
 
+  const handleGroupBarsChange = useCallback(
+    (bars: number) => {
+      setGroupBars(bars);
+      // old group boundaries no longer exist: drop the selection but keep the zoom
+      setSelectedSection(null);
+    },
+    [setGroupBars]
+  );
+
   const thresholds = useMemo(() => getThresholds(result), [result]);
   const flaggedCount = useMemo(
     () => result.sections.filter(hasProblemFlag).length,
@@ -521,7 +543,7 @@ export function App() {
                 {selectedSection ? (
                   <span>
                     <strong>
-                      {selectedSection.bar_start}–{selectedSection.bar_end}마디
+                      {formatBarRange(selectedSection.bar_start, selectedSection.bar_end)}
                     </strong>{" "}
                     선택됨 — 그래프를 좌우로 드래그해 다른 구간으로 이동할 수
                     있습니다
@@ -682,6 +704,9 @@ export function App() {
               <aside className="sections-column">
                 <SectionList
                   result={result}
+                  groupBars={appliedGroupBars}
+                  storedGroupBars={groupBars}
+                  onGroupBarsChange={handleGroupBarsChange}
                   selectedSection={selectedSection}
                   onSelectSection={handleSelectSection}
                 />

@@ -1,0 +1,264 @@
+import { useCallback, useState } from "react";
+import { getThresholds } from "./analysis";
+import type {
+  AnalyzeResult,
+  BarBoundary,
+  SectionFlag,
+  SectionMetrics,
+} from "../types/analyze";
+
+/**
+ * Issue #8: show analysis results in non-overlapping groups of N bars chosen by the user.
+ *
+ * The engine still computes 4-bar windows sliding by 1 bar (accuracy is unchanged);
+ * this module only re-aggregates the measured values on the frontend:
+ * - timing (MAE/RMSE/SD/coverage): recomputed from matched events + unmatched ref onsets,
+ *   using the same time-window rules as engine/metrics.py (pickup onsets go to the first
+ *   group, the last group is end-inclusive).
+ * - tempo: mean of the engine's 4-bar tempo ratios `r` lying fully inside the group (a 4-bar
+ *   group equals the engine window exactly); shorter groups use an overlap-weighted mean,
+ *   then converted with (1/r - 1) * 100.
+ * - flags: same thresholds as the engine (meta.params). Silence / arrangement-difference
+ *   flags follow the engine rules using result.arrangement_diffs.
+ */
+
+export const SECTION_GROUP_STORAGE_KEY = "bandsync.sectionGroupBars.v1";
+export const DEFAULT_SECTION_GROUP_BARS = 4;
+
+function readStoredGroupBars(): number {
+  if (typeof window === "undefined") return DEFAULT_SECTION_GROUP_BARS;
+  try {
+    const raw = window.localStorage.getItem(SECTION_GROUP_STORAGE_KEY);
+    const n = raw === null ? NaN : Number(raw);
+    return Number.isInteger(n) && n >= 1 ? n : DEFAULT_SECTION_GROUP_BARS;
+  } catch {
+    return DEFAULT_SECTION_GROUP_BARS;
+  }
+}
+
+/** Persisted group size (bars). Not clamped here: each song clamps it to its own bar count. */
+export function useSectionGroupBars(): [number, (bars: number) => void] {
+  const [groupBars, setGroupBarsState] = useState<number>(readStoredGroupBars);
+  const setGroupBars = useCallback((bars: number) => {
+    setGroupBarsState(bars);
+    try {
+      window.localStorage.setItem(SECTION_GROUP_STORAGE_KEY, String(bars));
+    } catch {
+      // storage unavailable (private mode etc.): keep in-memory value only
+    }
+  }, []);
+  return [groupBars, setGroupBars];
+}
+
+export type GroupBarsValidation =
+  | { ok: true; value: number }
+  | { ok: false; message: string };
+
+/** Validate the raw text typed by the user: integer between 1 and `totalBars`. */
+export function validateGroupBarsInput(
+  raw: string,
+  totalBars: number
+): GroupBarsValidation {
+  const text = raw.trim();
+  if (text === "") {
+    return { ok: false, message: "묶을 마디 수를 입력해 주세요." };
+  }
+  if (!/^\d+$/.test(text)) {
+    return { ok: false, message: "1 이상의 정수(숫자)만 입력할 수 있습니다." };
+  }
+  const value = Number(text);
+  if (value < 1) {
+    return { ok: false, message: "1마디 이상으로 입력해 주세요." };
+  }
+  if (value > totalBars) {
+    return {
+      ok: false,
+      message: `이 곡은 전체 ${totalBars}마디라 ${totalBars} 이하로 입력해 주세요.`,
+    };
+  }
+  return { ok: true, value };
+}
+
+/** Group size actually used for a song: the stored value capped at the song's bar count. */
+export function effectiveGroupBars(groupBars: number, totalBars: number): number {
+  if (totalBars <= 0) return groupBars;
+  return Math.min(Math.max(1, Math.floor(groupBars)), totalBars);
+}
+
+function deltaStats(
+  deltas: number[]
+): [number | null, number | null, number | null] {
+  if (deltas.length === 0) return [null, null, null];
+  const n = deltas.length;
+  const mae = deltas.reduce((acc, d) => acc + Math.abs(d), 0) / n;
+  const rmse = Math.sqrt(deltas.reduce((acc, d) => acc + d * d, 0) / n);
+  const mean = deltas.reduce((acc, d) => acc + d, 0) / n;
+  // engine default sd_ddof = 0 (population SD)
+  const sd = Math.sqrt(deltas.reduce((acc, d) => acc + (d - mean) ** 2, 0) / n);
+  return [mae, rmse, sd];
+}
+
+function overlapSec(a0: number, a1: number, b0: number, b1: number): number {
+  return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+}
+
+/**
+ * Ref ranges the engine most likely excluded automatically (engine/arrangement.py):
+ * a detected difference counts as excluded only when no ref onset survived inside it.
+ */
+function estimateExcludedRanges(result: AnalyzeResult): [number, number][] {
+  const diffs = result.arrangement_diffs ?? [];
+  if (diffs.length === 0) return [];
+  const onsetTimes = [
+    ...result.events.map((e) => e.t_ref),
+    ...result.unmatched_ref,
+  ];
+  const lastBar = result.bars[result.bars.length - 1];
+  const activeDur = lastBar
+    ? lastBar.ref_end
+    : result.meta.ref.range[1] - result.meta.ref.range[0];
+
+  const ranges: [number, number][] = [];
+  for (const d of diffs) {
+    let range: [number, number] | null = null;
+    if (d.kind === "ref_only" || d.kind === "mismatch") {
+      if (d.ref_end > d.ref_start) range = [d.ref_start, d.ref_end];
+    } else if (d.ref_start > 0.25 && d.ref_start < activeDur - 0.25) {
+      range = [Math.max(0, d.ref_start - 0.15), Math.min(activeDur, d.ref_end + 0.15)];
+    }
+    if (!range) continue;
+    const [r0, r1] = range;
+    const hasOnsetInside = onsetTimes.some((t) => t > r0 && t < r1);
+    if (!hasOnsetInside) ranges.push(range);
+  }
+  return ranges;
+}
+
+interface GroupWindow {
+  barStart: number;
+  barEnd: number;
+  tStart: number;
+  tEnd: number;
+  isFirst: boolean;
+  isLast: boolean;
+}
+
+function buildGroupWindows(bars: BarBoundary[], size: number): GroupWindow[] {
+  const windows: GroupWindow[] = [];
+  for (let i = 0; i < bars.length; i += size) {
+    const j = Math.min(i + size, bars.length) - 1;
+    windows.push({
+      barStart: bars[i].bar,
+      barEnd: bars[j].bar,
+      tStart: bars[i].ref_start,
+      tEnd: bars[j].ref_end,
+      isFirst: i === 0,
+      isLast: j === bars.length - 1,
+    });
+  }
+  return windows;
+}
+
+/** Re-aggregate `result.sections` into non-overlapping groups of `groupBars` bars. */
+export function groupSections(
+  result: AnalyzeResult,
+  groupBars: number
+): SectionMetrics[] {
+  const bars = [...result.bars].sort((a, b) => a.ref_start - b.ref_start);
+  if (bars.length === 0) return result.sections;
+
+  const size = effectiveGroupBars(groupBars, bars.length);
+  const { flagDeltaMs, flagTempoPct, minCoverage } = getThresholds(result);
+  const barTimes = new Map(bars.map((b) => [b.bar, b]));
+  const excluded = estimateExcludedRanges(result);
+  const diffRanges = (result.arrangement_diffs ?? [])
+    .filter((d) => d.kind === "ref_only" || d.kind === "mismatch")
+    .map((d) => [d.ref_start, d.ref_end] as [number, number]);
+
+  const inWindow = (t: number, w: GroupWindow) =>
+    (w.isFirst || t >= w.tStart) && (w.isLast ? t <= w.tEnd : t < w.tEnd);
+
+  return buildGroupWindows(bars, size).map((w) => {
+    const groupEvents = result.events.filter((e) => inWindow(e.t_ref, w));
+    const nUnmatched = result.unmatched_ref.filter((t) => inWindow(t, w)).length;
+    const nRef = groupEvents.length + nUnmatched;
+    const coverage = nRef > 0 ? Math.min(1, groupEvents.length / nRef) : 0;
+    const [mae, rmse, sd] = deltaStats(groupEvents.map((e) => e.delta_ms));
+
+    // Tempo: mean of the engine's window ratios r that lie fully inside the group.
+    // Groups shorter than one engine window fall back to an overlap-weighted mean.
+    let insideSum = 0;
+    let insideCount = 0;
+    let rWeighted = 0;
+    let rWeight = 0;
+    for (const tp of result.tempo) {
+      if (tp.r === null || !Number.isFinite(tp.r)) continue;
+      const s = barTimes.get(tp.bar_start);
+      const e = barTimes.get(tp.bar_end);
+      if (!s || !e) continue;
+      if (s.ref_start >= w.tStart - 1e-6 && e.ref_end <= w.tEnd + 1e-6) {
+        insideSum += tp.r;
+        insideCount += 1;
+      }
+      const ov = overlapSec(w.tStart, w.tEnd, s.ref_start, e.ref_end);
+      if (ov > 0) {
+        rWeighted += tp.r * ov;
+        rWeight += ov;
+      }
+    }
+    const rMean =
+      insideCount > 0
+        ? insideSum / insideCount
+        : rWeight > 0
+          ? rWeighted / rWeight
+          : null;
+    const tempoDev =
+      rMean !== null && rMean > 1e-6 ? (1 / rMean - 1) * 100 : null;
+
+    // Flags (same order and rules as engine/metrics.py)
+    const dur = Math.max(w.tEnd - w.tStart, 1e-6);
+    const exclOv = excluded.reduce(
+      (acc, [a, b]) => acc + overlapSec(w.tStart, w.tEnd, a, b),
+      0
+    );
+    const touchesArrDiff =
+      exclOv > 0 ||
+      diffRanges.some(([a, b]) => Math.min(w.tEnd, b) > Math.max(w.tStart, a) + 0.05);
+
+    const flags: SectionFlag[] = [];
+    if (exclOv / dur >= 0.5) {
+      flags.push("arrangement_diff");
+    } else {
+      if (mae !== null && mae > flagDeltaMs) flags.push("timing");
+      if (tempoDev !== null && Math.abs(tempoDev) > flagTempoPct) flags.push("tempo");
+      if (nRef === 0) {
+        flags.push(touchesArrDiff ? "arrangement_diff" : "no_onsets");
+      } else if (coverage < minCoverage) {
+        flags.push("low_coverage");
+      }
+      if (touchesArrDiff && !flags.includes("arrangement_diff")) {
+        flags.push("arrangement_diff");
+      }
+    }
+
+    return {
+      bar_start: w.barStart,
+      bar_end: w.barEnd,
+      mae_ms: mae,
+      rmse_ms: rmse,
+      sd_ms: sd,
+      coverage,
+      tempo_dev_pct: tempoDev,
+      flags,
+    };
+  });
+}
+
+/** Result whose `sections` are regrouped; every other field is the engine's, unchanged. */
+export function withGroupedSections(
+  result: AnalyzeResult,
+  groupBars: number
+): AnalyzeResult {
+  if (result.bars.length === 0) return result;
+  return { ...result, sections: groupSections(result, groupBars) };
+}

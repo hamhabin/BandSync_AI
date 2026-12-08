@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   describeSectionSummary,
+  formatBarRange,
   formatClock,
   formatCoverage,
   formatMs,
@@ -9,8 +10,10 @@ import {
   getFlagLabel,
   getSectionTimeRange,
   getThresholds,
+  hasProblemFlag,
   sectionKey,
 } from "../lib/analysis";
+import { validateGroupBarsInput } from "../lib/sectionGrouping";
 import type {
   AnalyzeResult,
   SectionFlag,
@@ -21,6 +24,11 @@ interface SectionListProps {
   result: AnalyzeResult;
   selectedSection: SectionMetrics | null;
   onSelectSection: (section: SectionMetrics) => void;
+  /** Group size applied to this song (already capped at its bar count). */
+  groupBars: number;
+  /** Saved preference, which may exceed this song's bar count. */
+  storedGroupBars: number;
+  onGroupBarsChange: (bars: number) => void;
 }
 
 function getFlagPillClass(flag: SectionFlag): string {
@@ -42,15 +50,49 @@ export function SectionList({
   result,
   selectedSection,
   onSelectSection,
+  groupBars,
+  storedGroupBars,
+  onGroupBarsChange,
 }: SectionListProps) {
   const [showAll, setShowAll] = useState(false);
+  const totalBars = result.bars.length;
+  const [groupDraft, setGroupDraft] = useState(String(groupBars));
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const groupInputId = useId();
+  const groupHintId = useId();
+
+  // Follow external changes (another song with fewer bars, stored value restored, ...)
+  useEffect(() => {
+    setGroupDraft(String(groupBars));
+    setGroupError(null);
+  }, [groupBars, totalBars]);
+
+  const handleGroupDraftChange = (raw: string) => {
+    setGroupDraft(raw);
+    const check = validateGroupBarsInput(raw, totalBars);
+    if (check.ok) {
+      setGroupError(null);
+      if (check.value !== storedGroupBars) onGroupBarsChange(check.value);
+    } else {
+      setGroupError(check.message);
+    }
+  };
+
+  const handleGroupDraftBlur = () => {
+    // leaving an invalid value: fall back to what is currently shown
+    if (groupError) {
+      setGroupDraft(String(groupBars));
+      setGroupError(null);
+    }
+  };
+
+  const lastGroupShort = totalBars > 0 && totalBars % groupBars !== 0;
+  const isCapped = totalBars > 0 && storedGroupBars > totalBars;
   const thresholds = getThresholds(result);
   const { flagDeltaMs, flagTempoPct, minCoverage } = thresholds;
   const refOrigin = result.meta.ref.range[0];
 
-  const flaggedSections = result.sections.filter((s) =>
-    s.flags.some((f) => f !== "no_onsets" && f !== "arrangement_diff")
-  );
+  const flaggedSections = result.sections.filter(hasProblemFlag);
   const visibleSections = showAll ? result.sections : flaggedSections;
   const activeKey = selectedSection ? sectionKey(selectedSection) : null;
 
@@ -63,12 +105,49 @@ export function SectionList({
             <span className="count-badge">{flaggedSections.length}</span>
           </h2>
           <p className="panel-subtitle">
-            4마디 단위로 1마디씩 이동하며 점검합니다. 구간을 클릭하면 두 그래프가
-            해당 마디로 동기 확대됩니다.
+            {totalBars > 0
+              ? `${groupBars}마디씩 겹치지 않게 묶어 점검합니다${
+                  lastGroupShort ? " (마지막 묶음은 남은 마디만)" : ""
+                }. `
+              : ""}
+            구간을 클릭하면 두 그래프가 해당 마디로 동기 확대됩니다.
           </p>
         </div>
 
         <div className="section-toolbar">
+          {totalBars > 0 && (
+            <div className="group-bars-field">
+              <label className="group-bars-label" htmlFor={groupInputId}>
+                묶음 단위
+              </label>
+              <input
+                id={groupInputId}
+                className={`group-bars-input ${groupError ? "is-invalid" : ""}`}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={groupDraft}
+                aria-invalid={groupError !== null}
+                aria-describedby={groupHintId}
+                onChange={(e) => handleGroupDraftChange(e.target.value)}
+                onBlur={handleGroupDraftBlur}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+              />
+              <span className="group-bars-unit">마디</span>
+              <span
+                id={groupHintId}
+                className={`group-bars-hint ${groupError ? "is-error" : ""}`}
+                role={groupError ? "alert" : undefined}
+              >
+                {groupError ??
+                  (isCapped
+                    ? `저장된 ${storedGroupBars}마디가 이 곡 전체(${totalBars}마디)보다 커서 ${totalBars}마디로 보여 줍니다.`
+                    : `1~${totalBars} 사이 정수 · 다음 분석에도 유지됩니다.`)}
+              </span>
+            </div>
+          )}
           <div className="filter-toggle" role="group" aria-label="구간 필터">
             <button
               type="button"
@@ -122,7 +201,7 @@ export function SectionList({
                   <div className="section-row-top">
                     <div className="section-bars">
                       <span className="bar-range-label">
-                        {sec.bar_start}–{sec.bar_end}마디
+                        {formatBarRange(sec.bar_start, sec.bar_end)}
                       </span>
                       {timeRange && (
                         <span className="time-range-label">

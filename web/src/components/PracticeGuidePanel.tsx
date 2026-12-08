@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { sectionKey } from "../lib/analysis";
+import { formatBarRange, sectionKey } from "../lib/analysis";
 import { buildPracticeGuides } from "../lib/practice";
 import type { AnalyzeResult, SectionMetrics } from "../types/analyze";
 
@@ -69,7 +69,7 @@ export function PracticeGuidePanel({
                 <div className="practice-card-top">
                   <div className="practice-card-badges">
                     <span className="practice-bar-badge">
-                      {guide.section.bar_start}–{guide.section.bar_end}마디
+                      {formatBarRange(guide.section.bar_start, guide.section.bar_end)}
                     </span>
                     <span
                       className={`practice-priority-pill ${
