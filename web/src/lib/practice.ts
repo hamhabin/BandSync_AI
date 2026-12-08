@@ -143,9 +143,18 @@ export function buildPracticeGuides(
     };
   });
 
-  // Sort by priority (tempo+timing first, then tempo/timing, low_coverage last), then bar order
+  // Sort by priority (tempo+timing first, then tempo/timing, low_coverage last),
+  // then by how far past the thresholds the section is (#10), then bar order
+  const { flagDeltaMs, flagTempoPct } = getThresholds(result);
+  const severity = (sec: SectionMetrics) =>
+    Math.max(
+      sec.mae_ms !== null ? sec.mae_ms / flagDeltaMs : 0,
+      sec.tempo_dev_pct !== null ? Math.abs(sec.tempo_dev_pct) / flagTempoPct : 0
+    );
   return guides.sort(
     (a, b) =>
-      a.priority - b.priority || a.section.bar_start - b.section.bar_start
+      a.priority - b.priority ||
+      severity(b.section) - severity(a.section) ||
+      a.section.bar_start - b.section.bar_start
   );
 }

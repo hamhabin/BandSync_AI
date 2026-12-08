@@ -403,7 +403,11 @@ export function describeSectionSummary(
 }
 
 /** Deterministic 1-2 sentence plain-language overview for non-statisticians (SPEC §9 compliant). */
-export function buildPlainOverview(result: AnalyzeResult): string {
+export function buildPlainOverview(
+  result: AnalyzeResult,
+  /** Section to name first; pass the top practice guide so every summary agrees (#10). */
+  preferredTop?: SectionMetrics | null
+): string {
   const { summary, meta, sections } = result;
   const thresholds = getThresholds(result);
   const lowCov = hasGlobalLowCoverage(result);
@@ -460,7 +464,11 @@ export function buildPlainOverview(result: AnalyzeResult): string {
     (s) => s.flags.includes("tempo") || s.flags.includes("timing")
   );
   if (flagged.length > 0) {
-    const top = [...flagged].sort((a, b) => {
+    const preferred =
+      preferredTop && flagged.some((s) => sectionKey(s) === sectionKey(preferredTop))
+        ? preferredTop
+        : null;
+    const top = preferred ?? [...flagged].sort((a, b) => {
       const scoreA =
         (a.flags.includes("timing") ? 2 : 0) +
         (a.flags.includes("tempo") ? 1 : 0) +
@@ -489,7 +497,7 @@ export function buildPlainOverview(result: AnalyzeResult): string {
     );
   } else if (sections.length > 0 && !lowCov) {
     parts.push(
-      `모든 4마디 구간이 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 안에 머물렀습니다.`
+      `모든 구간이 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 안에 머물렀습니다.`
     );
   }
 
