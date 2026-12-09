@@ -1,0 +1,150 @@
+/* 하단 고정 비교 플레이어 — 다른 스타일과 겹치지 않도록 acp- 접두사만 사용 */
+.acp {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(1100px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--surface-raised, #141414);
+  border: 1px solid var(--border-strong, transparent);
+  color: var(--text, #f5f1ea);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.25));
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.acp button {
+  font: inherit;
+  cursor: pointer;
+  border: none;
+}
+
+.acp-play {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--primary, #f5f1ea);
+  color: var(--primary-ink, #141414);
+  font-size: 15px;
+}
+.acp-play:hover { background: var(--primary-hover, #ffffff); }
+
+.acp-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acp-top,
+.acp-bottom {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.acp-label {
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.acp-ranges,
+.acp-time {
+  color: var(--text-muted, #a8a29a);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acp-error {
+  color: var(--danger, #ff8a7a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acp-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong, #3a3734);
+  cursor: pointer;
+}
+.acp-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--danger, #e2574c);
+}
+
+.acp-modes {
+  flex: none;
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-subtle, #2a2826);
+}
+.acp-mode {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #a8a29a);
+  white-space: nowrap;
+}
+.acp-mode.is-active {
+  background: var(--primary, #f5f1ea);
+  color: var(--primary-ink, #141414);
+  font-weight: 700;
+}
+
+.acp-loop {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #a8a29a);
+  border: 1px solid var(--border-strong, #3a3734) !important;
+  white-space: nowrap;
+}
+.acp-loop.is-active {
+  color: var(--text, #f5f1ea);
+  border-color: var(--danger, #e2574c) !important;
+}
+
+.acp-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #a8a29a);
+  font-size: 14px;
+}
+.acp-close:hover { background: var(--surface-subtle, #2a2826); color: var(--text, #f5f1ea); }
+
+.acp button:focus-visible,
+.acp-bar:focus-visible {
+  outline: 2px solid var(--danger, #e2574c);
+  outline-offset: 2px;
+}
+
+/* 좁은 화면: 두 줄로 배치 */
+@media (max-width: 720px) {
+  .acp { flex-wrap: wrap; gap: 10px; }
+  .acp-main { order: 1; flex-basis: calc(100% - 60px); }
+  .acp-play { order: 0; }
+  .acp-modes { order: 2; }
+  .acp-loop { order: 3; }
+  .acp-close { order: 4; margin-left: auto; }
+}
