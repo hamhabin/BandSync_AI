@@ -23,7 +23,17 @@
   - `engine/arrangement.py` 신설: 끝부분 RMS 기반 **페이드아웃 자동 감지**(`meta.fadeout_ref_sec`) 및 DTW 경로 정체/고비용 기반 **편곡 차이 구간 자동 탐지**(`ref_only`, `perf_only`, `mismatch`) (`5511fbf`)
   - `exclude_ref_ranges`(JSON 다중 구간 배열) 및 `auto_exclude_arrangement` 지원: 제외 구간 경계에서 템포 회귀·타이밍 추세 세그먼트를 분할해 중간 솔로 삽입 등으로 인한 가짜 템포·타이밍 경고 방지 (`5511fbf`, `8803fa6`, `4f19c1c`)
 
+- **[Web]** 두 그래프의 가로축을 **마디 ↔ 시간**으로 전환하는 `[마디 | 시간]` 버튼 (기본 마디, 선택값 저장, 툴팁에 마디·시간 함께 표시) (#7, `842d1a2`)
+- **[Web]** 분석 결과를 사용자가 입력한 **N마디 묶음**(기본 4)으로 다시 묶어 보기. 재분석 없이 `web/src/lib/sectionGrouping.ts`에서 집계하고, 사용자가 제외한 구간은 화면에서 추정 (#8, `cda8efa`, `b6f74d9`, `328a482`, `e9010e9`)
+- **[Web]** 결과 화면 재구성: **한 줄 결론 → 곡 지도 → 그래프 + 문제 구간 카드 → 자세히 보기(접힘)**, 규칙 기반 상태 배지 6종(점수 없음). `PracticeGuidePanel`은 문제 구간 카드에 통합 (#10, `ac45cb0`)
+- **[Web]** 평가 제외 구간(`no_onsets`, `arrangement_diff`) 회색 표시 및 편곡 차이·페이드아웃 안내 (#2, #3, `c5b6518`)
+
+### Changed
+- **[Docs]** `SPEC.md` §8 화면 구성을 승인된 결과 화면 배치로 갱신하고 §14에 미정 사항 10번 추가, `docs/decisions.md` #10·#11 기록 (`bf06e65`, `1222d74`, `0730545`)
+
 ### Fixed
+- **[Web]** 문제 구간 카드가 스크롤 목록에서 눌려 잘리던 CSS 수정 (#10, `3a61cbf`)
+- **[Web]** 구간 제외 시 묶음 집계 오류 수정: 제외한 마디가 다시 판정되던 문제, 제외된 절반이 남은 절반의 템포 문제를 가리던 문제, 구제된 묶음이 평균 때문에 "안정"이 되던 문제 (#8, `b6f74d9`, `328a482`, `e9010e9`)
 - **[Engine / API / Web]** 동일 음원 비교 시 무음·브레이크 구간에서 박자 매칭률 카드에 `"주의 (N)"`이 오탐되던 문제 해결 (#2)
   - `engine/metrics.py`: 기준 Onset이 0개인 구간(`sec_n_ref == 0`)에 `"low_coverage"` 대신 `"no_onsets"` 플래그 부여 (`5511fbf`)
   - `api/feedback.py`, `web/src/components/{SectionList,FeedbackPanel,TakeComparisonPanel}.tsx`, `web/src/lib/practice.ts`: `"no_onsets"`·`"arrangement_diff"` 단독 구간을 문제 구간 카운트·연습 가이드·AI 피드백 폴백에서 제외하고, `tempo_dev_pct=None` 시 `"속도 속도 측정 불가"` 문구 중복 제거 (`8803fa6`, `4f19c1c`)
