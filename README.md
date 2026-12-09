@@ -174,10 +174,7 @@ winget install OpenJS.NodeJS.LTS
 winget install Gyan.FFmpeg
 ```
 - `win_amd64` 환경은 `uv.lock` 프리빌드 휠로 바로 설치됩니다. *(기본 Python 3.11 기준 Windows ARM64는 `llvmlite`/`numba` 프리빌드 휠 미지원)*
-- **스마트 앱 컨트롤 주의** ([#1](https://github.com/AnHyunJun-michael/BandSync_AI/issues/1)):
-  - `os error 4551` (`Failed to spawn: uvicorn` / `pytest` / `ruff`) 발생 시 → `uv run python -m uvicorn ...`처럼 **python 모듈 방식**으로 실행하세요.
-  - `DLL load failed while importing soxr_ext` 발생 시 → 아래 **3번**의 스마트 앱 컨트롤 해제 안내를 참고하세요.
-- **Ollama**: [Ollama Windows 앱](https://ollama.com/download)을 설치·실행해 두면 `ollama serve` 없이도 백그라운드 상주합니다.
+- **스마트 앱 컨트롤 주의** ([#1](https://github.com/AnHyunJun-michael/BandSync_AI/issues/1)): `os error 4551` 또는 `soxr_ext` 차단 발생 시 아래 **3번**의 Windows 트러블슈팅을 참고하세요.
 
 #### 🍎 macOS (Apple Silicon 공식 지원 · Intel Mac은 Docker `linux/amd64` 또는 별도 LLVM 빌드 필요)
 ```bash
@@ -187,7 +184,6 @@ brew install uv node libsndfile ffmpeg
 - Apple Silicon(`arm64`)은 `uv.lock` 프리빌드 휠이 완비되어 `uv sync` 후 `uv run uvicorn api.main:app --reload --port 8000`으로 바로 실행됩니다.
 - **Intel Mac(`x86_64`) 주의**: `llvmlite 0.50.0`·`numba 0.68.1` 프리빌드 휠이 없어 `uv sync` 시 소스 빌드(LLVM/CMake 필요)가 실패할 수 있습니다. `Docker (linux/amd64)`(`uv.lock`에 `manylinux_x86_64` 휠 완비) 또는 별도 LLVM/CMake 소스 빌드가 필요합니다.
 - 만약 `.venv` 내 네이티브 모듈(`.so`/`.dylib`)에서 Gatekeeper 경고가 뜨면 `xattr -dr com.apple.quarantine .venv` 실행 후 재시도하세요.
-- **Ollama**: `brew install --cask ollama` (또는 앱 설치) 후 실행하거나 터미널에서 `ollama serve`를 띄우세요.
 
 #### 🐧 Linux (Ubuntu / Debian · WSL2)
 ```bash
@@ -205,7 +201,6 @@ export NVM_DIR="$HOME/.nvm"
 nvm install 20
 ```
 - 최소 Linux/WSL 환경에서 `libsndfile1`이 없으면 `OSError: sndfile library not found` 에러가 발생하므로 반드시 먼저 설치하세요.
-- **Ollama**: `curl -fsSL https://ollama.com/install.sh | sh` 설치 후 `ollama serve` 실행.
 
 </details>
 
@@ -240,18 +235,17 @@ uv run uvicorn api.main:app --reload --port 8000
 `INFO: Application startup complete.`가 출력되면 준비 완료입니다. 이후 커서만 깜빡이는 것은 요청 대기 상태이니 터미널을 그대로 두세요.  
 (시작 시 엔진 워밍업 중 출력되는 `UserWarning: n_fft=1024 is too large ...` 경고는 무시해도 됩니다.)
 
-> 🪟 **Windows — `Failed to spawn: uvicorn` (os error 4551)**  
-> 스마트 앱 컨트롤이 `.venv\Scripts\uvicorn.exe`를 차단한 경우입니다. **python 모듈 방식**으로 실행하세요.
-> ```bash
-> uv run python -m uvicorn api.main:app --reload --port 8000
-> ```
->
-> 🪟 **Windows — `Engine warmup failed: ... DLL load failed while importing soxr_ext`**  
-> 스마트 앱 컨트롤이 librosa 의존 모듈 `soxr_ext.pyd`를 차단한 경우로, 이 상태에서는 분석도 실패합니다.  
-> **Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정 → 끄기** 후 서버를 다시 실행하세요.  
-> (최신 Windows 11(2026년 4월 업데이트 KB5083769 이후)에서는 같은 메뉴에서 다시 켤 수 있습니다.  
-> 이전 버전이거나 선택적 진단 데이터가 꺼져 있으면 다시 켤 때 Windows 초기화가 필요할 수 있습니다.  
-> Defender 백신·방화벽 등 다른 보안 기능은 유지됩니다.)
+> 🪟 **Windows — 스마트 앱 컨트롤 차단 해결 (`os error 4551` / `soxr_ext`)**  
+> - **`Failed to spawn: uvicorn / pytest / ruff` (`os error 4551`)**: `.venv\Scripts\*.exe`가 차단된 경우입니다. **python 모듈 방식**으로 실행하세요.
+>   ```powershell
+>   uv run python -m uvicorn api.main:app --reload --port 8000
+>   # 동일하게 테스트/린트도: uv run python -m pytest -v / uv run python -m ruff check .
+>   ```
+> - **`Engine warmup failed: ... DLL load failed while importing soxr_ext`**: `librosa` 의존 모듈 `soxr_ext.pyd`가 차단된 경우로, 이 상태에서는 분석도 실패합니다.  
+>   **Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정 → 끄기** 후 서버를 다시 실행하세요.  
+>   (최신 Windows 11(2026년 4월 업데이트 KB5083769 이후)에서는 같은 메뉴에서 다시 켤 수 있습니다.  
+>   이전 버전이거나 선택적 진단 데이터가 꺼져 있으면 다시 켤 때 Windows 초기화가 필요할 수 있습니다.  
+>   Defender 백신·방화벽 등 다른 보안 기능은 유지됩니다.)
 
 ```bash
 # Terminal 2 — React Dashboard (http://localhost:5173)
@@ -267,9 +261,12 @@ npm run dev
 - **핵심 분석 기능**(업로드·템포/타이밍 그래프·문제 구간 확대·멀티테이크 비교)은 위 **2개 서버(`uvicorn` + `vite`)만으로 동작**합니다.
 - **P1-1 AI 합주 피드백 버튼**까지 사용하려면 아래 중 하나를 함께 실행·설정하세요:
 ```bash
-# 방법 A: 로컬 Ollama 모델 다운로드 및 서버 실행 (기본값: exaone3.5:2.4b)
+# 방법 A: 로컬 Ollama 설치 후 모델 다운로드 및 실행 (기본값: exaone3.5:2.4b)
+#   Windows: Ollama 앱(https://ollama.com/download) 실행 시 백그라운드 상주
+#   macOS:   brew install --cask ollama
+#   Linux:   curl -fsSL https://ollama.com/install.sh | sh
 ollama pull exaone3.5:2.4b
-ollama serve   # Windows에서는 시작 메뉴의 Ollama 앱을 실행해 두면 백그라운드 상주
+ollama serve
 
 # 방법 B: Ollama 없이 외부 API 사용 시 .env.example을 .env로 복사해 키 설정 (Groq / OpenAI 등)
 ```
@@ -292,7 +289,6 @@ uv run pytest -v
 uv run ruff check .
 npm --prefix web run build
 ```
-> 🪟 **Windows**: `pytest`, `ruff`도 `os error 4551`로 차단되면 `uv run python -m pytest -v`, `uv run python -m ruff check .`처럼 실행하세요.
 
 <details>
 <summary>📡 <b>API 엔드포인트 요약 펼쳐보기 (<code>api/main.py</code>, <code>api/feedback.py</code>)</b></summary>
