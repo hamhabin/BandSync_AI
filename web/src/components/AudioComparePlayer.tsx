@@ -1,311 +1,507 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
+import { Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { formatClock } from "../lib/analysis";
+import {
+  barRangeTime,
+  buildBarTimeline,
+  convertTime,
+  findBarIndex,
+  type Track,
+} from "../lib/playbackRange";
+import { getSectionStatus, STATUS_LABEL, type StatusLevel } from "../lib/verdict";
+import type { AnalyzeResult } from "../types/analyze";
 import "./AudioComparePlayer.css";
 
-/** 한쪽 음원에서의 재생 구간 (초) */
-export interface TimeRange {
-  startSec: number;
-  endSec: number;
-}
-
-/** 기준 음원과 내 합주는 같은 마디라도 시간이 다르므로 범위를 따로 받는다 */
-export interface CompareRange {
-  ref: TimeRange;
-  perf: TimeRange;
+/** 마디·구간 클릭 요청. nonce가 바뀔 때마다 그 위치로 이동해 재생한다. */
+export interface PlaySeekRequest {
+  barStart: number;
+  barEnd: number;
+  nonce: number;
 }
 
 export interface AudioComparePlayerProps {
+  /** 대시보드에 표시 중인 결과 (구간 목록과 같은 묶음 sections) */
+  result: AnalyzeResult;
   refUrl: string;
   perfUrl: string;
-  /** 마디 클릭 시 전달되는 구간. 값이 바뀌면 해당 구간으로 이동해 자동 재생 */
-  activeRange?: CompareRange;
-  /** 플레이어에 표시할 구간 이름 (예: "49–52마디") */
-  label?: string;
+  seekRequest?: PlaySeekRequest | null;
+  /**
+   * 재생 위치를 기준 음원의 분석 구간 기준 초로 알려 준다 (템포·타이밍 그래프 세로선 동기용).
+   * 합주를 재생 중이어도 같은 음악적 위치의 기준 음원 시각으로 변환해 전달한다.
+   */
+  onPositionChange?: (refAnalysisSec: number) => void;
   onClose: () => void;
 }
 
-type Mode = "ref" | "perf" | "both";
-type Side = "ref" | "perf";
+const TRACK_LABEL: Record<Track, string> = { ref: "원곡", perf: "합주" };
+const RATES = [0.5, 0.75, 0.9, 1];
+const PEAK_COUNT = 220;
+const WARN_STATUSES: StatusLevel[] = ["tempo", "timing", "focus", "check"];
 
-const MODE_LABEL: Record<Mode, string> = {
-  ref: "원곡",
-  perf: "내 합주",
-  both: "동시 재생",
-};
+/* ---------- 파형 (Web Audio 디코드, URL별 캐시) ---------- */
+const peakCache = new Map<string, Promise<number[]>>();
 
-function fmt(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60);
-  const s = sec - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, "0")}`;
+function loadPeaks(url: string): Promise<number[]> {
+  const cached = peakCache.get(url);
+  if (cached) return cached;
+  const p = (async () => {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    try {
+      const audio = await ctx.decodeAudioData(buf);
+      const data = audio.getChannelData(0);
+      const step = Math.max(1, Math.floor(data.length / PEAK_COUNT));
+      const peaks: number[] = [];
+      for (let i = 0; i < PEAK_COUNT; i++) {
+        let max = 0;
+        const end = Math.min(data.length, (i + 1) * step);
+        for (let j = i * step; j < end; j += 16) {
+          const v = Math.abs(data[j]);
+          if (v > max) max = v;
+        }
+        peaks.push(max);
+      }
+      const top = Math.max(...peaks, 1e-6);
+      return peaks.map((v) => v / top);
+    } finally {
+      void ctx.close();
+    }
+  })();
+  p.catch(() => peakCache.delete(url));
+  peakCache.set(url, p);
+  return p;
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v));
+function usePeaks(url: string): number[] | null {
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPeaks(null);
+    loadPeaks(url)
+      .then((p) => alive && setPeaks(p))
+      .catch(() => alive && setPeaks(null));
+    return () => {
+      alive = false;
+    };
+  }, [url]);
+  return peaks;
 }
 
+/* ---------- 컴포넌트 ---------- */
 export default function AudioComparePlayer({
+  result,
   refUrl,
   perfUrl,
-  activeRange,
-  label,
+  seekRequest,
+  onPositionChange,
   onClose,
 }: AudioComparePlayerProps) {
   const refAudio = useRef<HTMLAudioElement>(null);
   const perfAudio = useRef<HTMLAudioElement>(null);
   const rafId = useRef<number | null>(null);
+  const lastReport = useRef(0);
 
-  const [mode, setMode] = useState<Mode>("ref");
+  const timeline = useMemo(() => buildBarTimeline(result), [result]);
+  const totalBars = timeline.bars.length;
+
+  const [track, setTrack] = useState<Track>("ref");
   const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [durations, setDurations] = useState<Record<Track, number>>({ ref: 0, perf: 0 });
+  const [rate, setRate] = useState(1);
+  const [volume, setVolume] = useState(1);
   const [loop, setLoop] = useState(false);
-  const [progress, setProgress] = useState(0); // 0~1, 구간 안에서의 위치
-  const [durations, setDurations] = useState({ ref: 0, perf: 0 });
+  /** 반복 범위(마디 번호). 구간 클릭으로 정해지고, 없으면 반복을 켤 때 현재 마디 */
+  const [loopBars, setLoopBars] = useState<[number, number] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // rAF 콜백에서 최신 값을 읽기 위한 ref
-  const modeRef = useRef(mode);
-  const loopRef = useRef(loop);
-  modeRef.current = mode;
-  loopRef.current = loop;
+  const peaks = usePeaks(track === "ref" ? refUrl : perfUrl);
 
-  const audioOf = (side: Side) => (side === "ref" ? refAudio.current : perfAudio.current);
+  // rAF 콜백에서 최신 값 읽기용
+  const live = useRef({ track, loop, loopBars, timeline, onPositionChange });
+  live.current = { track, loop, loopBars, timeline, onPositionChange };
 
-  /** 구간이 없으면 음원 전체를 구간으로 본다 */
-  const rangeOf = useCallback(
-    (side: Side): TimeRange => {
-      if (activeRange) return activeRange[side];
-      return { startSec: 0, endSec: durations[side] || 0 };
-    },
-    [activeRange, durations],
-  );
-  const rangeOfRef = useRef(rangeOf);
-  rangeOfRef.current = rangeOf;
+  const audioOf = (t: Track) => (t === "ref" ? refAudio.current : perfAudio.current);
 
-  /** 진행 위치를 기준으로 삼을 쪽: 동시 재생이면 원곡 */
-  const masterSide = (m: Mode): Side => (m === "perf" ? "perf" : "ref");
-
-  const sidesFor = (m: Mode): Side[] => (m === "both" ? ["ref", "perf"] : [m]);
-
-  const seekSide = (side: Side, frac: number) => {
-    const a = audioOf(side);
-    if (!a) return;
-    const r = rangeOfRef.current(side);
-    a.currentTime = r.startSec + clamp(frac, 0, 1) * Math.max(0, r.endSec - r.startSec);
+  const reportPosition = (t: Track, sec: number, force = false) => {
+    const cb = live.current.onPositionChange;
+    if (!cb) return;
+    const now = performance.now();
+    if (!force && now - lastReport.current < 100) return;
+    lastReport.current = now;
+    const refSec = convertTime(live.current.timeline, t, "ref", sec);
+    cb(refSec - result.meta.ref.range[0]);
   };
 
-  const stopLoop = () => {
+  const stopRaf = () => {
     if (rafId.current !== null) cancelAnimationFrame(rafId.current);
     rafId.current = null;
   };
 
-  const pauseAll = useCallback(() => {
+  const pause = useCallback(() => {
     refAudio.current?.pause();
     perfAudio.current?.pause();
-    stopLoop();
+    stopRaf();
     setPlaying(false);
   }, []);
 
-  /** 재생 중 매 프레임: 진행 표시 갱신 + 구간 끝 처리 */
   const tick = () => {
-    const m = modeRef.current;
-    const master = audioOf(masterSide(m));
-    if (!master) return;
-    const r = rangeOfRef.current(masterSide(m));
-    const len = r.endSec - r.startSec;
-    const frac = len > 0 ? (master.currentTime - r.startSec) / len : 0;
-    setProgress(clamp(frac, 0, 1));
+    const { track: t, loop: lp, loopBars: lb, timeline: tl } = live.current;
+    const a = audioOf(t);
+    if (!a) return;
+    let cur = a.currentTime;
 
-    // 각 음원은 자기 구간 끝에서 멈춘다 (템포가 달라 끝나는 시점이 다를 수 있음)
-    let allDone = true;
-    for (const side of sidesFor(m)) {
-      const a = audioOf(side);
-      if (!a) continue;
-      const sr = rangeOfRef.current(side);
-      if (a.currentTime >= sr.endSec - 0.01 || a.ended) {
-        a.pause();
-      } else {
-        allDone = false;
+    if (lp && lb) {
+      const range = barRangeTime(tl, t, lb[0], lb[1]);
+      if (range && cur >= range[1]) {
+        a.currentTime = range[0];
+        cur = range[0];
       }
     }
+    setTime(cur);
+    reportPosition(t, cur);
 
-    if (allDone) {
-      if (loopRef.current) {
-        void startPlayback(m, 0);
-        return;
-      }
-      pauseAll();
-      setProgress(1);
+    if (a.ended) {
+      pause();
       return;
     }
     rafId.current = requestAnimationFrame(tick);
   };
 
-  /** 지정 모드로 frac 위치부터 재생 */
-  const startPlayback = async (m: Mode, frac: number) => {
-    stopLoop();
-    // 재생하지 않을 쪽은 멈춤
-    for (const side of ["ref", "perf"] as Side[]) {
-      if (!sidesFor(m).includes(side)) audioOf(side)?.pause();
-    }
-    for (const side of sidesFor(m)) seekSide(side, frac);
+  /** 현재 트랙을 sec 위치부터 재생 */
+  const playFrom = async (t: Track, sec: number) => {
+    stopRaf();
+    const other = audioOf(t === "ref" ? "perf" : "ref");
+    other?.pause();
+    const a = audioOf(t);
+    if (!a) return;
+    a.currentTime = Math.max(0, sec);
+    setTime(a.currentTime);
     try {
-      await Promise.all(sidesFor(m).map((side) => audioOf(side)?.play()));
+      await a.play();
       setError(null);
       setPlaying(true);
       rafId.current = requestAnimationFrame(tick);
     } catch {
-      // Safari 자동재생 정책 등으로 막힌 경우
-      pauseAll();
+      pause();
       setError("브라우저가 자동 재생을 막았습니다. ▶ 버튼을 눌러 주세요.");
     }
   };
 
+  const seek = (sec: number) => {
+    const a = audioOf(track);
+    if (!a) return;
+    if (playing) void playFrom(track, sec);
+    else {
+      a.currentTime = Math.max(0, sec);
+      setTime(a.currentTime);
+      reportPosition(track, a.currentTime, true);
+    }
+  };
+
   const togglePlay = () => {
-    if (playing) {
-      pauseAll();
+    if (playing) pause();
+    else {
+      const a = audioOf(track);
+      const atEnd = a ? a.ended || a.currentTime >= (a.duration || Infinity) - 0.05 : false;
+      void playFrom(track, atEnd ? 0 : time);
+    }
+  };
+
+  /** 원곡 ↔ 합주 전환: 같은 마디 안의 같은 비율 위치 유지 */
+  const switchTrack = (next: Track) => {
+    if (next === track) return;
+    const mapped = convertTime(timeline, track, next, time);
+    setTrack(next);
+    live.current.track = next;
+    if (playing) void playFrom(next, mapped);
+    else {
+      audioOf(track)?.pause();
+      const a = audioOf(next);
+      if (a) a.currentTime = mapped;
+      setTime(mapped);
+    }
+  };
+
+  const barIndex = findBarIndex(timeline, track, time);
+
+  /** 이전·다음 마디 */
+  const stepBar = (dir: -1 | 1) => {
+    if (totalBars === 0) return;
+    const bars = timeline.bars;
+    let target: number;
+    if (barIndex < 0) {
+      target = time < bars[0][track][0] ? 0 : bars.length - 1;
+      if (dir === -1 && time >= bars[bars.length - 1][track][1]) target = bars.length - 1;
+    } else if (dir === -1) {
+      // 마디 시작에서 0.5초 넘게 지났으면 현재 마디 처음으로
+      target = time - bars[barIndex][track][0] > 0.5 ? barIndex : Math.max(0, barIndex - 1);
+    } else {
+      target = Math.min(bars.length - 1, barIndex + 1);
+    }
+    seek(bars[target][track][0]);
+  };
+
+  const toggleLoop = () => {
+    if (loop) {
+      setLoop(false);
       return;
     }
-    void startPlayback(mode, progress >= 0.999 ? 0 : progress);
+    if (!loopBars && barIndex >= 0) {
+      const b = timeline.bars[barIndex].bar;
+      setLoopBars([b, b]);
+    }
+    setLoop(true);
   };
 
-  /** 모드 전환: 재생 중이면 구간 안의 같은 비율 위치에서 이어서 재생 */
-  const changeMode = (next: Mode) => {
-    if (next === mode) return;
-    setMode(next);
-    modeRef.current = next;
-    if (playing) void startPlayback(next, progress);
-  };
-
-  /** 진행 바 클릭으로 이동 */
-  const onSeek = (e: MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const frac = clamp((e.clientX - rect.left) / rect.width, 0, 1);
-    setProgress(frac);
-    if (playing) void startPlayback(mode, frac);
-    else for (const side of sidesFor(mode)) seekSide(side, frac);
-  };
-
-  // 마디 클릭으로 구간이 바뀌면 처음부터 자동 재생
-  const rangeKey = activeRange
-    ? `${activeRange.ref.startSec}-${activeRange.ref.endSec}-${activeRange.perf.startSec}-${activeRange.perf.endSec}`
-    : "full";
+  // 마디·구간 클릭 → 그 위치부터 재생, 반복 범위로 지정
   useEffect(() => {
-    setProgress(0);
-    if (activeRange) void startPlayback(modeRef.current, 0);
-    else pauseAll();
+    if (!seekRequest) return;
+    const start = barRangeTime(timeline, live.current.track, seekRequest.barStart, seekRequest.barEnd);
+    if (!start) return;
+    setLoopBars([seekRequest.barStart, seekRequest.barEnd]);
+    void playFrom(live.current.track, start[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeKey]);
+  }, [seekRequest?.nonce]);
 
-  // 음원이 바뀌면 정지
+  // 속도(음정 유지)·볼륨을 두 음원에 함께 적용
   useEffect(() => {
-    pauseAll();
-    setProgress(0);
-  }, [refUrl, perfUrl, pauseAll]);
+    for (const a of [refAudio.current, perfAudio.current]) {
+      if (!a) continue;
+      a.playbackRate = rate;
+      a.preservesPitch = true;
+      (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+      a.volume = volume;
+    }
+  }, [rate, volume]);
 
-  // 언마운트 시 정리 (Object URL 해제는 URL을 만든 쪽 책임)
-  useEffect(() => () => pauseAll(), [pauseAll]);
+  // 음원·결과가 바뀌면 정지 후 처음으로
+  useEffect(() => {
+    pause();
+    setTime(0);
+    setLoop(false);
+    setLoopBars(null);
+  }, [refUrl, perfUrl, result, pause]);
 
-  const masterRange = rangeOf(masterSide(mode));
-  const masterLen = Math.max(0, masterRange.endSec - masterRange.startSec);
-  const refR = rangeOf("ref");
-  const perfR = rangeOf("perf");
+  // 본문이 플레이어에 가려지지 않도록 하단 여백
+  useEffect(() => {
+    document.body.classList.add("acp-open");
+    return () => {
+      document.body.classList.remove("acp-open");
+      pause();
+    };
+  }, [pause]);
+
+  const duration = durations[track] || 0;
+  const pct = (sec: number) => (duration > 0 ? (sec / duration) * 100 : 0);
+
+  // 진행 바 위의 경고 구간 (현재 트랙 시간축)
+  const warnZones = useMemo(() => {
+    if (duration <= 0) return [];
+    return result.sections.flatMap((sec) => {
+      const status = getSectionStatus(sec);
+      if (!WARN_STATUSES.includes(status)) return [];
+      const r = barRangeTime(timeline, track, sec.bar_start, sec.bar_end);
+      return r ? [{ key: `${sec.bar_start}-${sec.bar_end}`, status, r }] : [];
+    });
+  }, [result.sections, timeline, track, duration]);
+
+  const loopRange = loop && loopBars ? barRangeTime(timeline, track, loopBars[0], loopBars[1]) : null;
+
+  const onBarClick = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    seek(frac * duration);
+  };
+
+  const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepBar(-1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      stepBar(1);
+    }
+  };
+
+  const barLabel = barIndex >= 0 ? `${timeline.bars[barIndex].bar}마디` : "–";
+  const loopLabel =
+    loopBars && loopBars[0] !== loopBars[1]
+      ? `${loopBars[0]}–${loopBars[1]}마디 반복`
+      : loopBars
+        ? `${loopBars[0]}마디 반복`
+        : "마디 반복";
 
   return (
     <div className="acp" role="region" aria-label="비교 오디오 플레이어">
-      <audio
-        ref={refAudio}
-        src={refUrl}
-        preload="auto"
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          setDurations((p) => ({ ...p, ref: d }));
-        }}
-        onError={() => setError("원곡 음원을 불러오지 못했습니다.")}
-      />
-      <audio
-        ref={perfAudio}
-        src={perfUrl}
-        preload="auto"
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          setDurations((p) => ({ ...p, perf: d }));
-        }}
-        onError={() => setError("내 합주 음원을 불러오지 못했습니다.")}
-      />
+      {(["ref", "perf"] as Track[]).map((t) => (
+        <audio
+          key={t}
+          ref={t === "ref" ? refAudio : perfAudio}
+          src={t === "ref" ? refUrl : perfUrl}
+          preload="auto"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            setDurations((p) => ({ ...p, [t]: d }));
+          }}
+          onError={() => setError(`${TRACK_LABEL[t]} 음원을 불러오지 못했습니다.`)}
+        />
+      ))}
 
-      <button
-        type="button"
-        className="acp-play"
-        onClick={togglePlay}
-        aria-label={playing ? "일시정지" : "재생"}
-      >
-        {playing ? "❚❚" : "▶"}
-      </button>
-
-      <div className="acp-main">
-        <div className="acp-top">
-          <span className="acp-label">{label ?? (activeRange ? "선택 구간" : "전체 음원")}</span>
-          <span className="acp-ranges">
-            원곡 {fmt(refR.startSec)}–{fmt(refR.endSec)} · 내 합주 {fmt(perfR.startSec)}–
-            {fmt(perfR.endSec)}
-          </span>
-        </div>
-
-        <div
-          className="acp-bar"
-          onClick={onSeek}
-          role="slider"
-          aria-label="재생 위치"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          tabIndex={0}
+      <div className="acp-transport">
+        <button type="button" className="acp-icon" onClick={() => stepBar(-1)} aria-label="이전 마디" title="이전 마디">
+          <SkipBack size={18} />
+        </button>
+        <button
+          type="button"
+          className="acp-play"
+          onClick={togglePlay}
+          aria-label={playing ? "일시정지" : "재생"}
         >
-          <div className="acp-bar-fill" style={{ width: `${progress * 100}%` }} />
-        </div>
-
-        <div className="acp-bottom">
-          <span className="acp-time">
-            {fmt(progress * masterLen)} / {fmt(masterLen)}
-          </span>
-          {error && <span className="acp-error">{error}</span>}
-        </div>
+          {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: 2 }} />}
+        </button>
+        <button type="button" className="acp-icon" onClick={() => stepBar(1)} aria-label="다음 마디" title="다음 마디">
+          <SkipForward size={18} />
+        </button>
       </div>
 
-      <div className="acp-modes" role="group" aria-label="재생 대상">
-        {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
+      <div className="acp-tracks" role="group" aria-label="재생 음원">
+        {(["ref", "perf"] as Track[]).map((t) => (
           <button
-            key={m}
+            key={t}
             type="button"
-            className={`acp-mode${mode === m ? " is-active" : ""}`}
-            onClick={() => changeMode(m)}
-            aria-pressed={mode === m}
+            className={`acp-track${track === t ? " is-active" : ""}`}
+            onClick={() => switchTrack(t)}
+            aria-pressed={track === t}
           >
-            {MODE_LABEL[m]}
+            {TRACK_LABEL[t]}
           </button>
         ))}
       </div>
 
-      <button
-        type="button"
-        className={`acp-loop${loop ? " is-active" : ""}`}
-        onClick={() => setLoop((v) => !v)}
-        aria-pressed={loop}
-        title="구간 반복"
-      >
-        ⟲ 반복
-      </button>
+      <div className="acp-center">
+        <div
+          className="acp-progress"
+          onClick={onBarClick}
+          onKeyDown={onBarKey}
+          role="slider"
+          tabIndex={0}
+          aria-label="재생 위치 (← → 로 마디 이동)"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(time)}
+          aria-valuetext={`${barLabel}, ${formatClock(time)}`}
+        >
+          {warnZones.map((z) => (
+            <div
+              key={z.key}
+              className={`acp-zone acp-zone-${z.status}`}
+              style={{ left: `${pct(z.r[0])}%`, width: `${Math.max(0.3, pct(z.r[1] - z.r[0]))}%` }}
+              title={`${z.key}마디 · ${STATUS_LABEL[z.status]}`}
+            />
+          ))}
+          {loopRange && (
+            <div
+              className="acp-loop-zone"
+              style={{ left: `${pct(loopRange[0])}%`, width: `${pct(loopRange[1] - loopRange[0])}%` }}
+            />
+          )}
+          <div className="acp-wave" aria-hidden="true">
+            {(peaks ?? Array.from({ length: PEAK_COUNT }, () => 0.15)).map((v, i) => (
+              <span
+                key={i}
+                className={(i + 0.5) / PEAK_COUNT <= pct(time) / 100 ? "is-played" : undefined}
+                style={{ height: `${Math.max(8, v * 100)}%` }}
+              />
+            ))}
+          </div>
+          {timeline.bars.map((b, i) => (
+            <span
+              key={b.bar}
+              className={`acp-tick${i % 4 === 0 ? " is-major" : ""}`}
+              style={{ left: `${pct(b[track][0])}%` }}
+              aria-hidden="true"
+            />
+          ))}
+          <span className="acp-head" style={{ left: `${pct(time)}%` }} aria-hidden="true" />
+        </div>
+        {error && <div className="acp-error">{error}</div>}
+      </div>
 
-      <button
-        type="button"
-        className="acp-close"
-        onClick={() => {
-          pauseAll();
-          onClose();
-        }}
-        aria-label="플레이어 닫기"
-      >
-        ✕
-      </button>
+      <div className="acp-readout">
+        <span className="acp-bar-count">
+          {barLabel} <span className="acp-dim">/ {totalBars}</span>
+          {track === "perf" && timeline.perfEstimated && (
+            <span className="acp-approx" title="합주 마디 위치는 박자 매칭으로 추정한 값입니다">≈</span>
+          )}
+        </span>
+        <span className="acp-time">
+          {formatClock(time)} <span className="acp-dim">/ {formatClock(duration)}</span>
+        </span>
+      </div>
+
+      <div className="acp-options">
+        <button
+          type="button"
+          className={`acp-chip${loop ? " is-active" : ""}`}
+          onClick={toggleLoop}
+          aria-pressed={loop}
+          title={loopLabel}
+        >
+          <Repeat size={15} />
+          <span className="acp-chip-text">{loop ? loopLabel : "반복"}</span>
+        </button>
+        <label className="acp-chip acp-rate" title="재생 속도 (음정 유지)">
+          <select value={rate} onChange={(e) => setRate(Number(e.target.value))} aria-label="재생 속도">
+            {RATES.map((r) => (
+              <option key={r} value={r}>
+                {r}x
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="acp-volume" title="볼륨">
+          <button
+            type="button"
+            className="acp-icon acp-mute"
+            onClick={() => setVolume((v) => (v > 0 ? 0 : 1))}
+            aria-label={volume > 0 ? "음소거" : "음소거 해제"}
+          >
+            {volume > 0 ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+            aria-label="볼륨"
+          />
+        </div>
+        <button
+          type="button"
+          className="acp-icon acp-close"
+          onClick={() => {
+            pause();
+            onClose();
+          }}
+          aria-label="플레이어 닫기"
+        >
+          <X size={18} />
+        </button>
+      </div>
     </div>
   );
 }
