@@ -8,6 +8,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { ArrangementNotice } from "./components/ArrangementNotice";
+import AudioComparePlayer, { type PlaySeekRequest } from "./components/AudioComparePlayer";
 import { DetailStats } from "./components/DetailStats";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
@@ -119,6 +120,16 @@ export function App() {
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [scrubX, setScrubX] = useState<number | null>(null);
 
+  // #5 비교 플레이어: 업로드한 음원(브라우저 안 Object URL)을 세션별로 보관
+  const [audioBySession, setAudioBySession] = useState<
+    Record<string, { ref: string; perf: string }>
+  >({});
+  const audioBySessionRef = useRef(audioBySession);
+  audioBySessionRef.current = audioBySession;
+  const [playerOpen, setPlayerOpen] = useState(false);
+  const [seekRequest, setSeekRequest] = useState<PlaySeekRequest | null>(null);
+  const [playheadX, setPlayheadX] = useState<number | null>(null);
+
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -132,6 +143,10 @@ export function App() {
     () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0],
     [sessions, activeSessionId]
   );
+  // #5: 플레이어가 떠 있는 세션에서만 재생 위치 세로선 표시
+  const activePlayheadX =
+    playerOpen && audioBySession[activeSession.id] ? playheadX : null;
+
   // #8: sections are shown in non-overlapping groups of `groupBars` bars (frontend re-aggregation)
   const result = useMemo(
     () => withGroupedSections(activeSession.result, groupBars),
@@ -307,6 +322,16 @@ export function App() {
         );
         if (!controller.signal.aborted) {
           const newSession = createApiSession(nextResult);
+          setAudioBySession((prev) => ({
+            ...prev,
+            [newSession.id]: {
+              ref: URL.createObjectURL(payload.reference),
+              perf: URL.createObjectURL(payload.performance),
+            },
+          }));
+          setPlayerOpen(true);
+          setSeekRequest(null);
+          setPlayheadX(null);
           setSessions((prev) => [newSession, ...prev]);
           setActiveSessionId(newSession.id);
           setMode("upload");
@@ -358,6 +383,16 @@ export function App() {
 
   const handleDeleteSession = useCallback(
     (id: string) => {
+      const audio = audioBySessionRef.current[id];
+      if (audio) {
+        URL.revokeObjectURL(audio.ref);
+        URL.revokeObjectURL(audio.perf);
+        setAudioBySession((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
       setSessions((prev) => {
         const remaining = prev.filter((s) => s.id !== id);
         if (remaining.length === 0) {
@@ -400,6 +435,14 @@ export function App() {
       }
 
       setSelectedSection(section);
+      if (audioBySessionRef.current[activeSession.id]) {
+        setSeekRequest({
+          barStart: section.bar_start,
+          barEnd: section.bar_end,
+          nonce: Date.now(),
+        });
+        setPlayerOpen(true);
+      }
       const rawRange = getSectionTimeRange(section, result.bars, result);
       if (rawRange) {
         setZoomRange(getPaddedZoomRange(rawRange, fullBounds));
@@ -407,7 +450,7 @@ export function App() {
         setZoomRange(null);
       }
     },
-    [selectedSection, result, fullBounds]
+    [selectedSection, result, fullBounds, activeSession.id]
   );
 
   const handleChartXRangeChange = useCallback(
@@ -743,17 +786,17 @@ export function App() {
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
-                  scrubX={scrubX}
+                  scrubX={scrubX ?? activePlayheadX}
                   onScrubXChange={setScrubX}
                 />
-                <TimelineInspector result={result} scrubX={scrubX} />
+                <TimelineInspector result={result} scrubX={scrubX ?? activePlayheadX} />
                 <TimingChart
                   result={result}
                   xUnit={xUnit}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
-                  scrubX={scrubX}
+                  scrubX={scrubX ?? activePlayheadX}
                   onScrubXChange={setScrubX}
                 />
               </div>
@@ -863,6 +906,20 @@ export function App() {
               </section>
             </div>
           </main>
+
+          {playerOpen && audioBySession[activeSession.id] && (
+            <AudioComparePlayer
+              result={result}
+              refUrl={audioBySession[activeSession.id].ref}
+              perfUrl={audioBySession[activeSession.id].perf}
+              seekRequest={seekRequest}
+              onPositionChange={setPlayheadX}
+              onClose={() => {
+                setPlayerOpen(false);
+                setPlayheadX(null);
+              }}
+            />
+          )}
 
           <footer className="app-footer">
             <span>
