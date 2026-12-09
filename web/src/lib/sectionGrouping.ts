@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { getThresholds, hasProblemFlag, mergeIntervals } from "./analysis";
+import { getThresholds, mergeIntervals } from "./analysis";
 import type {
   AnalyzeResult,
   BarBoundary,
@@ -157,14 +157,19 @@ function inferExcludedGaps(
   for (let i = 1; i < edges.length; i += 1) {
     const [a, b] = [edges[i - 1], edges[i]];
     if (b - a < barSec) continue;
-    const mid = (a + b) / 2;
-    const around = result.sections.filter(
-      (sec) =>
-        (barTimes.get(sec.bar_start)?.ref_start ?? Infinity) <= mid &&
-        mid < (barTimes.get(sec.bar_end)?.ref_end ?? -Infinity)
-    );
-    if (around.length > 0 && around.every((sec) => sec.flags.includes("arrangement_diff"))) {
-      gaps.push([a, b]);
+    // A gap can join a natural silence to an exclusion, so judge each bar piece on its own.
+    for (const bar of bars) {
+      const piece: [number, number] = [Math.max(a, bar.ref_start), Math.min(b, bar.ref_end)];
+      if (piece[1] <= piece[0]) continue;
+      const mid = (piece[0] + piece[1]) / 2;
+      const around = result.sections.filter(
+        (sec) =>
+          (barTimes.get(sec.bar_start)?.ref_start ?? Infinity) <= mid &&
+          mid < (barTimes.get(sec.bar_end)?.ref_end ?? -Infinity)
+      );
+      if (around.length > 0 && around.every((sec) => sec.flags.includes("arrangement_diff"))) {
+        gaps.push(piece);
+      }
     }
   }
   return gaps;
@@ -225,30 +230,31 @@ export function groupSections(
     );
     if (own?.flags.includes("arrangement_diff")) return own;
 
-    // A group holding a whole engine window that has a problem and no exclusion is never called
-    // excluded: that would hide a real problem behind the excluded half of the group.
-    const hasCleanProblem = result.sections.some(
+    // A group holding a whole engine window that has a tempo or timing problem and no exclusion
+    // is never called excluded: that would hide a real problem behind the excluded half.
+    const cleanProblems = result.sections.filter(
       (sec) =>
         sec.bar_start >= w.barStart &&
         sec.bar_end <= w.barEnd &&
-        hasProblemFlag(sec) &&
+        (sec.flags.includes("tempo") || sec.flags.includes("timing")) &&
         !sec.flags.includes("arrangement_diff")
     );
     const dur = Math.max(w.tEnd - w.tStart, 1e-6);
-    const isExcluded =
-      !hasCleanProblem &&
+    const mostlyOut =
       mostlyExcluded.reduce(
         (acc, r) => acc + overlapSec(w.tStart, w.tEnd, r.start, r.end),
         0
       ) /
         dur >=
       0.5;
+    const rescued = mostlyOut && cleanProblems.length > 0;
+    const isExcluded = mostlyOut && !rescued;
 
     const groupEvents = result.events.filter((e) => inWindow(e.t_ref, w));
     const nUnmatched = result.unmatched_ref.filter((t) => inWindow(t, w)).length;
     const nRef = groupEvents.length + nUnmatched;
     const coverage = nRef > 0 ? Math.min(1, groupEvents.length / nRef) : 0;
-    const [mae, rmse, sd] = deltaStats(groupEvents.map((e) => e.delta_ms));
+    const [maeMean, rmse, sd] = deltaStats(groupEvents.map((e) => e.delta_ms));
 
     // Tempo: mean of the engine's window ratios r that lie fully inside the group.
     // Groups shorter than one engine window fall back to an overlap-weighted mean.
@@ -282,8 +288,20 @@ export function groupSections(
         : insideAll === 0 && rWeight > 0
           ? rWeighted / rWeight
           : null;
-    const tempoDev =
-      rMean !== null && rMean > 1e-6 ? (1 / rMean - 1) * 100 : null;
+    let tempoDev = rMean !== null && rMean > 1e-6 ? (1 / rMean - 1) * 100 : null;
+    let mae = maeMean;
+    if (rescued) {
+      // The group average would dilute the problem that kept it from being excluded:
+      // show the worst problem window's own values instead.
+      for (const sec of cleanProblems) {
+        const t = sec.tempo_dev_pct;
+        if (sec.flags.includes("tempo") && t !== null && Math.abs(t) > Math.abs(tempoDev ?? 0)) {
+          tempoDev = t;
+        }
+        const m = sec.mae_ms;
+        if (sec.flags.includes("timing") && m !== null && m > (mae ?? 0)) mae = m;
+      }
+    }
 
     // Flags (same order and rules as engine/metrics.py)
     const exclOv = excluded.reduce(
