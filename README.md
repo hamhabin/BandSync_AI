@@ -73,7 +73,7 @@ flowchart TD
 
     subgraph Serving["API & Studio Dashboard"]
         direction LR
-        API["FastAPI (/health, /analyze, /feedback)"]
+        API["FastAPI (/health, /bars/preview, /analyze, /feedback)"]
         WEB["React 19 + TypeScript + Plotly.js Dashboard"]
         LLM["Ollama / OpenAI AI Coach"]
         API -->|"Validated JSON (AnalyzeResult)"| WEB
@@ -103,7 +103,7 @@ flowchart TD
 
 ### 3. 문제 구간 자동 마킹 & 신뢰도 경고
 - 전체 및 구간별 **MAE, RMSE, SD, Alignment Coverage**를 산출하고 기준 초과 구간에 플래그를 부여합니다.
-- `timing` (`MAE > 50ms`) · `tempo` (`|Tempo Deviation| > 5%`) · `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시)
+- `timing` (`MAE > 50ms`) · `tempo` (`|Tempo Deviation| > 5%`) · `low_coverage` (`Coverage < 0.6`, 신뢰도 낮음 표시) · `no_onsets` (박자 없음, 측정 불가) · `arrangement_diff` (편곡 차이·제외 구간)
 
 ### 4. 스튜디오 콘솔 스타일 웹 대시보드 (`web/`)
 - **스튜디오 UI**: 1줄 탑바, 접이식 업로드 드로어, 2+3 에디토리얼 진단 카드(다크 핵심 카드 `Tempo Dev`·`MAE` + 보조 카드 `RMSE`·`SD`·`Coverage`),  
@@ -122,7 +122,7 @@ flowchart TD
 
 ### 6. 합성 검증 & 실음원 실험 스위트 (`synth/`, `experiments/`, `tests/`)
 - `numpy` 기반 프로시저럴 타격음(타입 A), `time_stretch`(타입 B), 공통 교란(-12dB, SNR 30dB, 앞 무음, 4박 카운트인)을 자체 생성해  
-  `SPEC.md` 11장 **T1~T9 검증 게이트 및 API·실험 회귀 테스트(39개)**를 자동 검증합니다.
+  `SPEC.md` 11장 **T1~T9 검증 게이트 및 API·실험 회귀 테스트(51개)**를 자동 검증합니다.
 - `experiments/`에 합성 벤치마크(Exp 3·5) 결과 CSV/PNG·스코어카드와 실음원용 Exp 1·2·4 스크립트를 완비했습니다.
 
 <details>
@@ -135,7 +135,7 @@ flowchart TD
 | **샘플레이트 / Hop** | `sr=22050`<br />`onset_hop=128` (≈5.8ms)<br />`dtw_hop=1024` (≈46ms) | 고해상도 정밀도와<br />DTW 메모리 예산 균형 |
 | **매칭 반경 / 창 크기** | `match_window_ms=70`<br />`tempo_win_bars=4`<br />`trend_win_bars=4` | 4/4 박자 기준<br />API 요청 시 일부 오버라이드 가능 |
 | **경계 패딩**<br />(`trend_pad_mode`) | `"odd"` 기본값<br />(`"reflect"` 비교 옵션 유지) | T5(`r=1.05`) 경계 2마디 MAE:<br />`odd=5.35ms` vs `reflect=30.75ms` |
-| **자동 검증 (`pytest`)** | **전체 39/39 PASS**<br />(`38 fast + 1 slow T9`) | T1~T9, `/feedback` 보안·프롬프트,<br />실음원 실험 스크립트 회귀 포함 |
+| **자동 검증 (`pytest`)** | **전체 51/51 PASS**<br />(`50 fast + 1 slow T9`) | T1~T9, `#2·#3·#4` 회귀, `/feedback` 보안·프롬프트,<br />실음원 실험 스크립트 회귀 포함 |
 | **합성 벤치마크**<br />(Exp 3 & 5) | **전 게이트 PASS**<br />([synthetic_scorecard.md](./experiments/results/synthetic_scorecard.md)) | T4 타격 편차 오차 `0.63ms`<br />복합 스트레스 `MAE=2.63ms` |
 | **3분 WAV 응답 (T9)** | **`7.37초`**<br />(`tempo_dev=-4.76%`, `MAE=6.67ms`, `cov=1.000`) | 30초 목표 대비 약 4배 여유<br />(`lifespan` 워밍업 적용) |
 
@@ -160,9 +160,54 @@ flowchart TD
 ### Prerequisites
 - **[uv](https://docs.astral.sh/uv/)** — Python 3.11+ 자동 다운로드 및 `.venv` 관리
 - **Node.js 20+** — `web/` 대시보드 실행용
+- **ffmpeg** *(선택)* — `.mp3` 등 비-WAV 포맷 디코딩 시 권장 (`WAV`만 쓰면 생략 가능)
 
-> 🪟 **Windows 11 사용자**: **스마트 앱 컨트롤**이 켜져 있으면 서명 없는 실행 파일·모듈이 차단될 수 있습니다.  
-> 실행 중 `os error 4551`이나 `DLL load failed` 에러가 나면 아래 **3번**의 안내를 참고하세요. ([#1](https://github.com/AnHyunJun-michael/BandSync_AI/issues/1))
+<details>
+<summary>💻 <b>OS별 설치 및 환경 주의사항 펼쳐보기 (Windows / macOS / Linux)</b></summary>
+
+#### 🪟 Windows 11 (x64 · PowerShell)
+```powershell
+# uv & Node.js 20+ 설치 (설치 후 새 PowerShell 창을 열어 PATH를 반영하세요)
+winget install astral-sh.uv
+winget install OpenJS.NodeJS.LTS
+# (선택) MP3 지원용 ffmpeg
+winget install Gyan.FFmpeg
+```
+- `win_amd64` 환경은 `uv.lock` 프리빌드 휠로 바로 설치됩니다. *(기본 Python 3.11 기준 Windows ARM64는 `llvmlite`/`numba` 프리빌드 휠 미지원)*
+- **스마트 앱 컨트롤 주의** ([#1](https://github.com/AnHyunJun-michael/BandSync_AI/issues/1)):
+  - `os error 4551` (`Failed to spawn: uvicorn` / `pytest` / `ruff`) 발생 시 → `uv run python -m uvicorn ...`처럼 **python 모듈 방식**으로 실행하세요.
+  - `DLL load failed while importing soxr_ext` 발생 시 → 아래 **3번**의 스마트 앱 컨트롤 해제 안내를 참고하세요.
+- **Ollama**: [Ollama Windows 앱](https://ollama.com/download)을 설치·실행해 두면 `ollama serve` 없이도 백그라운드 상주합니다.
+
+#### 🍎 macOS (Apple Silicon 공식 지원 · Intel Mac은 Docker `linux/amd64` 또는 별도 LLVM 빌드 필요)
+```bash
+# Homebrew로 uv, Node.js, 오디오 라이브러리 설치
+brew install uv node libsndfile ffmpeg
+```
+- Apple Silicon(`arm64`)은 `uv.lock` 프리빌드 휠이 완비되어 `uv sync` 후 `uv run uvicorn api.main:app --reload --port 8000`으로 바로 실행됩니다.
+- **Intel Mac(`x86_64`) 주의**: `llvmlite 0.50.0`·`numba 0.68.1` 프리빌드 휠이 없어 `uv sync` 시 소스 빌드(LLVM/CMake 필요)가 실패할 수 있습니다. `Docker (linux/amd64)`(`uv.lock`에 `manylinux_x86_64` 휠 완비) 또는 별도 LLVM/CMake 소스 빌드가 필요합니다.
+- 만약 `.venv` 내 네이티브 모듈(`.so`/`.dylib`)에서 Gatekeeper 경고가 뜨면 `xattr -dr com.apple.quarantine .venv` 실행 후 재시도하세요.
+- **Ollama**: `brew install --cask ollama` (또는 앱 설치) 후 실행하거나 터미널에서 `ollama serve`를 띄우세요.
+
+#### 🐧 Linux (Ubuntu / Debian · WSL2)
+```bash
+# 시스템 오디오 라이브러리 (soundfile/librosa 실행에 필수)
+sudo apt update && sudo apt install -y libsndfile1 ffmpeg curl
+
+# uv 설치 및 현재 셸 PATH 반영
+curl -LsSf https://astral.sh/uv/install.sh | sh
+. "$HOME/.local/bin/env"
+
+# Node.js 20+ (apt 기본 패키지는 구버전일 수 있으므로 nvm 또는 NodeSource 권장)
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm install 20
+```
+- 최소 Linux/WSL 환경에서 `libsndfile1`이 없으면 `OSError: sndfile library not found` 에러가 발생하므로 반드시 먼저 설치하세요.
+- **Ollama**: `curl -fsSL https://ollama.com/install.sh | sh` 설치 후 `ollama serve` 실행.
+
+</details>
 
 ### 1. 클론 및 Python 환경 동기화
 ```bash
@@ -215,7 +260,8 @@ npm install
 npm run dev
 ```
 브라우저에서 `http://localhost:5173`을 열고 `data/synth/demo_ref.wav`와 `data/synth/demo_perf.wav`를 업로드하면  
-템포·타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.
+템포·타이밍 플래그와 구간 동기 확대를 바로 확인할 수 있습니다.  
+*(참고: 다른 프로세스가 5173을 사용 중이면 Vite가 `5174`로 열려 백엔드 CORS에 차단되므로 반드시 **5173 포트**에서 접속하세요.)*
 
 ### 4. (선택) 로컬 Ollama AI 코칭 연결
 - **핵심 분석 기능**(업로드·템포/타이밍 그래프·문제 구간 확대·멀티테이크 비교)은 위 **2개 서버(`uvicorn` + `vite`)만으로 동작**합니다.
@@ -242,9 +288,9 @@ uv run pytest -m "not slow" -v
 # 전체 테스트 (T9 3분 WAV 30초 성능 테스트 포함)
 uv run pytest -v
 
-# 린트 & 프론트 타입체크·빌드
+# 린트 & 프론트 타입체크·빌드 (Windows PowerShell 5.1 / macOS / Linux 공통)
 uv run ruff check .
-cd web && npm run build
+npm --prefix web run build
 ```
 > 🪟 **Windows**: `pytest`, `ruff`도 `os error 4551`로 차단되면 `uv run python -m pytest -v`, `uv run python -m ruff check .`처럼 실행하세요.
 
@@ -256,8 +302,9 @@ cd web && npm run build
 | Method | Endpoint | 설명 |
 | :---: | :--- | :--- |
 | `GET` | `/health` | 서버 상태 확인 → `{"ok": true}` |
-| `POST` | `/analyze` | **입력**: `multipart/form-data` — `reference`, `performance`, 선택 옵션(`ref_start`, `ref_end`, `perf_start`, `perf_end`, `use_subseq`, 주요 파라미터 오버라이드)<br />**출력**: `AnalyzeResult` JSON 반환 (검증·디코딩 오류 시 `HTTP 400`) |
-| `POST` | `/feedback` | **입력**: `AnalyzeResult` JSON<br />**출력**: 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API 기반 한국어 코칭 리포트<br />(`low_coverage` 구간 자동 분리, 입력 수치 외 창작 금지) |
+| `POST` | `/bars/preview` | **입력**: `multipart/form-data` — `reference`, 선택(`beats_per_bar`, `bpm_override`, `bar1_start_sec`)<br />**출력**: `BarsPreviewResponse` (원곡 기준 마디 경계 `bars[]`, `bpm_ref`, `offset_sec`) |
+| `POST` | `/analyze` | **입력**: `multipart/form-data` — `reference`, `performance`, 선택(`ref_start`/`ref_end`, `ref_bar_start`/`ref_bar_end`, `perf_start`/`perf_end`, `use_subseq`, `beats_per_bar`, `bpm_override`, `bar1_start_sec`, `exclude_ref_ranges`, `auto_exclude_arrangement`, 파라미터 오버라이드)<br />**출력**: `AnalyzeResult` JSON 반환 (검증·디코딩 오류 시 `HTTP 400`) |
+| `POST` | `/feedback` | **입력**: `AnalyzeResult` JSON<br />**출력**: 로컬 Ollama(`exaone3.5:2.4b` 기본) 또는 OpenAI 호환 API 기반 한국어 코칭 리포트<br />(`low_coverage` 구간 분리, `no_onsets`·`arrangement_diff` 단독 구간 제외) |
 
 </details>
 
@@ -273,7 +320,8 @@ BandSync_AI/
 │   ├── io.py                     # 오디오 로드 및 빈/무음/손상 검증
 │   ├── preprocess.py             # 리샘플, 모노, 피크 정규화, trim, 분석 구간 절단
 │   ├── features.py               # onset_detect, onset_strength, chroma_cqt, beat_track, 마디 경계
-│   ├── align.py                  # (13, T) 특징 행렬, Cosine DTW / Subseq DTW, 단조 보간
+│   ├── align.py                  # (13, T) 특징 행렬, 양방향 Subseq DTW, step 비용, 단조 보간
+│   ├── arrangement.py            # 페이드아웃 감지, 편곡 차이(ref_only/perf_only/mismatch) 탐지·제외
 │   ├── match.py                  # ±70ms 탐욕 1:1 Onset 매칭 + O(N log N) LIS 단조성 필터
 │   ├── timing.py                 # 4마디 창 OLS 템포 비율 r, trend(odd/reflect), delta(ms)
 │   ├── metrics.py                # summary/sections MAE·RMSE·SD·Coverage 및 문제 구간 플래깅
@@ -283,7 +331,7 @@ BandSync_AI/
 │   ├── generate.py               # 타입 A·B, 공통 교란, truth.json 생성 및 CLI
 │   └── build_demo_takes.py       # 오픈소스 단일 믹스 기반 3테이크 시연 음원 생성기 (22050Hz·subseq 가드)
 ├── api/                          # FastAPI 백엔드 서버
-│   ├── main.py                   # /health, /analyze, /feedback, CORS, lifespan 워밍업, 임시파일 정리
+│   ├── main.py                   # /health, /bars/preview, /analyze, /feedback, CORS, lifespan 워밍업, 임시파일 정리
 │   └── feedback.py               # P1-1 LLM 코칭 프롬프트 빌더 및 Ollama/OpenAI 호환 클라이언트
 ├── web/                          # Vite + React 19 + TypeScript + Plotly.js 대시보드
 │   └── src/
@@ -300,6 +348,7 @@ BandSync_AI/
 │   └── fixtures/
 │       └── sample_analyze.json   # 대시보드 데모·계약 검증용 샘플 JSON
 ├── data/                         # 로컬 오디오 저장 경로 (git 제외, split.json만 추적)
+├── CHANGELOG.md                  # 버전·이슈별 변경 이력 (Keep a Changelog)
 ├── SPEC.md                       # 단일 구현 명세서
 ├── pyproject.toml                # Python 3.11+ 의존성, pytest, ruff 설정
 └── uv.lock                       # 크로스플랫폼 의존성 락파일
@@ -313,6 +362,6 @@ BandSync_AI/
 - Private 저장소 — 추후 Public 전환 시 라이선스 확정 예정
 
 ### Band & Credits
-- **Team BandSync AI (3인 개발 팀)**: `[작성 필요: 팀원 이름 / 역할 / GitHub 프로필 링크]`
-- **Specification & Decision Log**: 구현 상세는 [SPEC.md](./SPEC.md)와 [docs/decisions.md](./docs/decisions.md)를 참고하세요.
-- **Contributing**: `[작성 필요: 이슈 제보·PR 기여 안내 또는 대회 제출 정보]`
+- **Team BandSync AI**: 3인 개발 팀 (Core/DSP · Web Dashboard · Experiments/QA)
+- **Specification & Decision Log**: 구현 상세는 [SPEC.md](./SPEC.md), [docs/decisions.md](./docs/decisions.md), [CHANGELOG.md](./CHANGELOG.md)를 참고하세요.
+- **Contributing**: GitHub Issues를 통해 버그 리포트 및 기능 제안을 등록하고, PR 생성 전 `pytest`·`ruff`·`npm --prefix web run build` 통과를 확인해 주세요.
