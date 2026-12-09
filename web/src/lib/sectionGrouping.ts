@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { getThresholds } from "./analysis";
+import { getThresholds, mergeIntervals } from "./analysis";
 import type {
   AnalyzeResult,
   BarBoundary,
@@ -10,8 +10,9 @@ import type {
 /**
  * Issue #8: show analysis results in non-overlapping groups of N bars chosen by the user.
  *
- * The engine still computes 4-bar windows sliding by 1 bar (accuracy is unchanged);
- * this module only re-aggregates the measured values on the frontend:
+ * The engine still computes 4-bar windows sliding by 1 bar (accuracy is unchanged).
+ * A group that equals an engine window touched by an exclusion is shown with the engine's
+ * own section; every other group is re-aggregated here:
  * - timing (MAE/RMSE/SD/coverage): recomputed from matched events + unmatched ref onsets,
  *   using the same time-window rules as engine/metrics.py (pickup onsets go to the first
  *   group, the last group is end-inclusive).
@@ -134,6 +135,41 @@ function estimateExcludedRanges(result: AnalyzeResult): [number, number][] {
   return ranges;
 }
 
+/**
+ * User exclusions (exclude_ref_ranges) are not in the result JSON. The engine drops every ref
+ * onset inside an excluded range and tags each window overlapping one with "arrangement_diff",
+ * so an onset-free gap of a bar or more, surrounded only by tagged windows, was excluded.
+ * ponytail: heuristic, blind to exclusions shorter than one bar; use the real ranges once
+ * the result JSON carries them.
+ */
+function inferExcludedGaps(
+  result: AnalyzeResult,
+  bars: BarBoundary[]
+): [number, number][] {
+  const barTimes = new Map(bars.map((b) => [b.bar, b]));
+  const barSec = bars[0].ref_end - bars[0].ref_start;
+  const onsets = [...result.events.map((e) => e.t_ref), ...result.unmatched_ref].sort(
+    (a, b) => a - b
+  );
+  const edges = [bars[0].ref_start, ...onsets, bars[bars.length - 1].ref_end];
+
+  const gaps: [number, number][] = [];
+  for (let i = 1; i < edges.length; i += 1) {
+    const [a, b] = [edges[i - 1], edges[i]];
+    if (b - a < barSec) continue;
+    const mid = (a + b) / 2;
+    const around = result.sections.filter(
+      (sec) =>
+        (barTimes.get(sec.bar_start)?.ref_start ?? Infinity) <= mid &&
+        mid < (barTimes.get(sec.bar_end)?.ref_end ?? -Infinity)
+    );
+    if (around.length > 0 && around.every((sec) => sec.flags.includes("arrangement_diff"))) {
+      gaps.push([a, b]);
+    }
+  }
+  return gaps;
+}
+
 interface GroupWindow {
   barStart: number;
   barEnd: number;
@@ -171,6 +207,9 @@ export function groupSections(
   const { flagDeltaMs, flagTempoPct, minCoverage } = getThresholds(result);
   const barTimes = new Map(bars.map((b) => [b.bar, b]));
   const excluded = estimateExcludedRanges(result);
+  // Inferred gaps run from onset to onset, so they overshoot slightly: they only decide
+  // whether a group is mostly excluded, not whether it merely touches an exclusion.
+  const mostlyExcluded = mergeIntervals([...excluded, ...inferExcludedGaps(result, bars)]);
   const diffRanges = (result.arrangement_diffs ?? [])
     .filter((d) => d.kind === "ref_only" || d.kind === "mismatch")
     .map((d) => [d.ref_start, d.ref_end] as [number, number]);
@@ -179,6 +218,22 @@ export function groupSections(
     (w.isFirst || t >= w.tStart) && (w.isLast ? t <= w.tEnd : t < w.tEnd);
 
   return buildGroupWindows(bars, size).map((w) => {
+    // Exact engine window touched by an exclusion: only the engine knows the real ranges,
+    // so show its own section instead of re-aggregating.
+    const own = result.sections.find(
+      (sec) => sec.bar_start === w.barStart && sec.bar_end === w.barEnd
+    );
+    if (own?.flags.includes("arrangement_diff")) return own;
+
+    const dur = Math.max(w.tEnd - w.tStart, 1e-6);
+    const isExcluded =
+      mostlyExcluded.reduce(
+        (acc, r) => acc + overlapSec(w.tStart, w.tEnd, r.start, r.end),
+        0
+      ) /
+        dur >=
+      0.5;
+
     const groupEvents = result.events.filter((e) => inWindow(e.t_ref, w));
     const nUnmatched = result.unmatched_ref.filter((t) => inWindow(t, w)).length;
     const nRef = groupEvents.length + nUnmatched;
@@ -187,16 +242,20 @@ export function groupSections(
 
     // Tempo: mean of the engine's window ratios r that lie fully inside the group.
     // Groups shorter than one engine window fall back to an overlap-weighted mean.
+    // An excluded group, or one whose own windows have no tempo, is never filled from neighbours.
     let insideSum = 0;
+    let insideAll = 0;
     let insideCount = 0;
     let rWeighted = 0;
     let rWeight = 0;
     for (const tp of result.tempo) {
-      if (tp.r === null || !Number.isFinite(tp.r)) continue;
       const s = barTimes.get(tp.bar_start);
       const e = barTimes.get(tp.bar_end);
       if (!s || !e) continue;
-      if (s.ref_start >= w.tStart - 1e-6 && e.ref_end <= w.tEnd + 1e-6) {
+      const inside = s.ref_start >= w.tStart - 1e-6 && e.ref_end <= w.tEnd + 1e-6;
+      if (inside) insideAll += 1;
+      if (tp.r === null || !Number.isFinite(tp.r)) continue;
+      if (inside) {
         insideSum += tp.r;
         insideCount += 1;
       }
@@ -206,17 +265,17 @@ export function groupSections(
         rWeight += ov;
       }
     }
-    const rMean =
-      insideCount > 0
+    const rMean = isExcluded
+      ? null
+      : insideCount > 0
         ? insideSum / insideCount
-        : rWeight > 0
+        : insideAll === 0 && rWeight > 0
           ? rWeighted / rWeight
           : null;
     const tempoDev =
       rMean !== null && rMean > 1e-6 ? (1 / rMean - 1) * 100 : null;
 
     // Flags (same order and rules as engine/metrics.py)
-    const dur = Math.max(w.tEnd - w.tStart, 1e-6);
     const exclOv = excluded.reduce(
       (acc, [a, b]) => acc + overlapSec(w.tStart, w.tEnd, a, b),
       0
@@ -226,7 +285,7 @@ export function groupSections(
       diffRanges.some(([a, b]) => Math.min(w.tEnd, b) > Math.max(w.tStart, a) + 0.05);
 
     const flags: SectionFlag[] = [];
-    if (exclOv / dur >= 0.5) {
+    if (isExcluded) {
       flags.push("arrangement_diff");
     } else {
       if (mae !== null && mae > flagDeltaMs) flags.push("timing");
