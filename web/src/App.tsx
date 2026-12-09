@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Upload,
   ZoomIn,
 } from "lucide-react";
+import { ArrangementNotice } from "./components/ArrangementNotice";
+import { DetailStats } from "./components/DetailStats";
 import { FeedbackPanel } from "./components/FeedbackPanel";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { IntroStage } from "./components/IntroStage";
-import { PracticeGuidePanel } from "./components/PracticeGuidePanel";
 import { ReadingGuide } from "./components/ReadingGuide";
 import { SectionList } from "./components/SectionList";
+import { SongMap } from "./components/SongMap";
 import { SummaryCards } from "./components/SummaryCards";
 import { TakeComparisonPanel } from "./components/TakeComparisonPanel";
 import { TempoChart } from "./components/TempoChart";
@@ -23,14 +26,23 @@ import { BentoShowcase } from "./stageshow/BentoShowcase";
 import { HeroSyncDemo } from "./stageshow/HeroSyncDemo";
 import { ReadingGuideDemo } from "./stageshow/ReadingGuideDemo";
 import {
-  formatSec,
+  formatBarRange,
+  formatClock,
   getPaddedZoomRange,
   getSectionTimeRange,
   getThresholds,
   getTimelineBounds,
+  hasProblemFlag,
   sectionKey,
 } from "./lib/analysis";
 import { analyzeAudio } from "./lib/api";
+import { buildPracticeGuides } from "./lib/practice";
+import { useXAxisUnit } from "./lib/axisUnit";
+import {
+  effectiveGroupBars,
+  useSectionGroupBars,
+  withGroupedSections,
+} from "./lib/sectionGrouping";
 import {
   createApiSession,
   createDemoSession,
@@ -42,7 +54,26 @@ import {
 import type { AnalyzeRequestPayload, SectionMetrics } from "./types/analyze";
 
 type ViewStage = "intro" | "rolling" | "dashboard";
-type InsightTab = "feedback" | "practice" | "takes";
+type InsightTab = "details" | "feedback" | "takes";
+// #10: the LP landing is shown on the first visit only; later visits open the dashboard
+const INTRO_SEEN_KEY = "bandsync.introSeen.v1";
+
+function hasSeenIntro(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(INTRO_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markIntroSeen() {
+  try {
+    window.localStorage.setItem(INTRO_SEEN_KEY, "1");
+  } catch {
+    // storage unavailable: the landing simply shows again next time
+  }
+}
 const ROLL_DURATION_MS = 1750;
 
 function getCaptureMode(): string | null {
@@ -67,7 +98,7 @@ function CaptureView({ target }: { target: string }) {
 export function App() {
   const captureMode = useMemo(() => getCaptureMode(), []);
   const [stage, setStage] = useState<ViewStage>(() =>
-    captureMode === "dashboard" ? "dashboard" : "intro"
+    captureMode === "dashboard" || hasSeenIntro() ? "dashboard" : "intro"
   );
   const [sessions, setSessions] = useState<AnalysisSession[]>(() =>
     loadHistorySessions()
@@ -78,7 +109,10 @@ export function App() {
   const [mode, setMode] = useState<AppMode>("demo");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [insightTab, setInsightTab] = useState<InsightTab>("feedback");
+  const [xUnit, setXUnit] = useXAxisUnit();
+  const [groupBars, setGroupBars] = useSectionGroupBars();
+  const [insightTab, setInsightTab] = useState<InsightTab>("details");
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState<SectionMetrics | null>(
     null
   );
@@ -98,7 +132,13 @@ export function App() {
     () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0],
     [sessions, activeSessionId]
   );
-  const result = activeSession.result;
+  // #8: sections are shown in non-overlapping groups of `groupBars` bars (frontend re-aggregation)
+  const result = useMemo(
+    () => withGroupedSections(activeSession.result, groupBars),
+    [activeSession.result, groupBars]
+  );
+  const totalBars = result.bars.length;
+  const appliedGroupBars = effectiveGroupBars(groupBars, totalBars);
   const hasApiResult = useMemo(
     () => sessions.some((s) => s.source === "api"),
     [sessions]
@@ -133,6 +173,7 @@ export function App() {
 
   const handleEnterDashboard = useCallback(() => {
     if (stage !== "intro") return;
+    markIntroSeen();
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,7 +208,7 @@ export function App() {
 
   const handleEnterSectionZoom = useCallback(() => {
     const targetSec =
-      result.sections.find((s) => s.flags.length > 0) ?? result.sections[0];
+      result.sections.find(hasProblemFlag) ?? result.sections[0];
     if (targetSec) {
       const rawRange = getSectionTimeRange(targetSec, result.bars, result);
       if (rawRange) {
@@ -377,11 +418,31 @@ export function App() {
     []
   );
 
-  const thresholds = useMemo(() => getThresholds(result), [result]);
-  const flaggedCount = useMemo(
-    () => result.sections.filter((s) => s.flags.length > 0).length,
-    [result.sections]
+  const handleGroupBarsChange = useCallback(
+    (bars: number) => {
+      setGroupBars(bars);
+      // old group boundaries no longer exist: drop the selection but keep the zoom
+      setSelectedSection(null);
+    },
+    [setGroupBars]
   );
+
+  const thresholds = useMemo(() => getThresholds(result), [result]);
+  /** Analysis-relative seconds → original-file m:ss (#10: no raw seconds in the UI). */
+  const clockAt = useCallback(
+    (t: number) => formatClock(result.meta.ref.range[0] + t),
+    [result.meta.ref.range]
+  );
+
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const handleFocusTopSection = useCallback(() => {
+    const top = buildPracticeGuides(result)[0]?.section;
+    if (!top) return;
+    setSelectedSection(top);
+    const rawRange = getSectionTimeRange(top, result.bars, result);
+    setZoomRange(rawRange ? getPaddedZoomRange(rawRange, fullBounds) : null);
+    workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [result, fullBounds]);
 
   if (captureMode && captureMode !== "dashboard") {
     return <CaptureView target={captureMode} />;
@@ -435,8 +496,8 @@ export function App() {
                   {result.meta.bpm_ref.toFixed(1)} BPM
                 </span>
                 <span className="studio-meta-pill studio-meta-pill--muted">
-                  {formatSec(result.meta.ref.range[0])} ~{" "}
-                  {formatSec(result.meta.ref.range[1])}
+                  {formatClock(result.meta.ref.range[0])} ~{" "}
+                  {formatClock(result.meta.ref.range[1])}
                 </span>
                 <span
                   className={`pill ${showingApiResult ? "pill-ink" : "pill-outline"}`}
@@ -506,39 +567,89 @@ export function App() {
             </div>
 
             {/* 2 + 3 Editorial Diagnosis Summary */}
-            <SummaryCards result={result} />
+            {/* #10 ① 한 줄 결론 → ② 곡 지도 → ③ 그래프·문제 구간 → ④ 자세히 보기 */}
+            <SummaryCards
+              result={result}
+              groupBars={appliedGroupBars}
+              onFocusSection={handleFocusTopSection}
+            />
+
+            <ArrangementNotice result={result} />
+
+            <SongMap
+              result={result}
+              selectedSection={selectedSection}
+              onSelectSection={handleSelectSection}
+              groupBars={appliedGroupBars}
+              storedGroupBars={groupBars}
+              onGroupBarsChange={handleGroupBarsChange}
+            />
 
             {/* Unified Workspace Toolbar (Zoom Status + Reading Guide Toggle) */}
-            <div className="workspace-toolbar" role="status" aria-live="polite">
+            <div
+              ref={workspaceRef}
+              className="workspace-toolbar"
+              role="status"
+              aria-live="polite"
+            >
               <div className="zoom-bar-info">
                 <span className="zoom-dot" data-active={zoomRange !== null} />
                 {selectedSection ? (
                   <span>
                     <strong>
-                      {selectedSection.bar_start}–{selectedSection.bar_end}마디
+                      {formatBarRange(selectedSection.bar_start, selectedSection.bar_end)}
                     </strong>{" "}
                     선택됨 — 그래프를 좌우로 드래그해 다른 구간으로 이동할 수
                     있습니다
                     {zoomRange
-                      ? ` (${formatSec(zoomRange[0])} ~ ${formatSec(zoomRange[1])})`
+                      ? ` (${clockAt(zoomRange[0])} ~ ${clockAt(zoomRange[1])})`
                       : ""}
                   </span>
                 ) : zoomRange ? (
                   <span>
-                    구간 이동 탐색 중 ({formatSec(zoomRange[0])} ~{" "}
-                    {formatSec(zoomRange[1])}) · 그래프 위를 드래그해 좌우로
+                    구간 이동 탐색 중 ({clockAt(zoomRange[0])} ~{" "}
+                    {clockAt(zoomRange[1])}) · 그래프 위를 드래그해 좌우로
                     왔다갔다 하세요
                   </span>
                 ) : (
                   <span>
-                    전체 타임라인 ({formatSec(fullBounds[0])} ~{" "}
-                    {formatSec(fullBounds[1])}) · 그래프를 드래그해 구간
+                    전체 타임라인 (
+                    {result.bars.length > 0
+                      ? `${formatBarRange(result.bars[0].bar, result.bars[result.bars.length - 1].bar)} · `
+                      : ""}
+                    {clockAt(fullBounds[0])} ~ {clockAt(fullBounds[1])}) · 그래프를 드래그해 구간
                     수치를 훑어보거나 문제 구간을 클릭해 확대하세요
                   </span>
                 )}
               </div>
 
               <div className="workspace-toolbar-actions">
+                <div
+                  className="filter-toggle axis-unit-toggle"
+                  role="group"
+                  aria-label="그래프 가로축 단위"
+                  title="두 그래프의 가로축 단위를 함께 바꿉니다"
+                >
+                  <span className="axis-unit-label" aria-hidden="true">
+                    가로축
+                  </span>
+                  <button
+                    type="button"
+                    className={`filter-btn ${xUnit === "bar" ? "active" : ""}`}
+                    aria-pressed={xUnit === "bar"}
+                    onClick={() => setXUnit("bar")}
+                  >
+                    마디
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-btn ${xUnit === "time" ? "active" : ""}`}
+                    aria-pressed={xUnit === "time"}
+                    onClick={() => setXUnit("time")}
+                  >
+                    시간
+                  </button>
+                </div>
                 {zoomRange !== null ? (
                   <>
                     <button
@@ -628,6 +739,7 @@ export function App() {
               <div className="charts-column">
                 <TempoChart
                   result={result}
+                  xUnit={xUnit}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
@@ -637,6 +749,7 @@ export function App() {
                 <TimelineInspector result={result} scrubX={scrubX} />
                 <TimingChart
                   result={result}
+                  xUnit={xUnit}
                   xRange={zoomRange}
                   selectedSection={selectedSection}
                   onXRangeChange={handleChartXRangeChange}
@@ -648,76 +761,107 @@ export function App() {
               <aside className="sections-column">
                 <SectionList
                   result={result}
+                  groupBars={appliedGroupBars}
                   selectedSection={selectedSection}
                   onSelectSection={handleSelectSection}
                 />
               </aside>
             </div>
 
-            {/* Tabbed P1 Insights Dock */}
-            <section className="insights-dock" aria-label="상세 분석 도구">
-              <div
-                className="insights-tabbar"
-                role="tablist"
-                aria-label="심화 분석 탭"
+            {/* #10 ④ 자세히 보기 (기본 접힘) */}
+            <div className={`details-dock ${detailsOpen ? "is-open" : ""}`}>
+              <button
+                type="button"
+                className="details-toggle"
+                aria-expanded={detailsOpen}
+                aria-controls="details-body"
+                onClick={() => setDetailsOpen((prev) => !prev)}
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={insightTab === "feedback"}
-                  className={`insights-tab ${
-                    insightTab === "feedback" ? "active" : ""
-                  }`}
-                  onClick={() => setInsightTab("feedback")}
-                >
-                  AI 참고 피드백
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={insightTab === "practice"}
-                  className={`insights-tab ${
-                    insightTab === "practice" ? "active" : ""
-                  }`}
-                  onClick={() => setInsightTab("practice")}
-                >
-                  구간별 연습 가이드
-                  <span className="insights-tab-badge">{flaggedCount}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={insightTab === "takes"}
-                  className={`insights-tab ${
-                    insightTab === "takes" ? "active" : ""
-                  }`}
-                  onClick={() => setInsightTab("takes")}
-                >
-                  반복 테이크 비교
-                  <span className="insights-tab-badge">{sessions.length}</span>
-                </button>
-              </div>
+                <span>
+                  <span className="details-toggle-title">
+                    {detailsOpen ? "자세히 보기 접기" : "자세히 보기"}
+                  </span>
+                  <span className="details-toggle-sub">
+                    구간별 상세 수치 · 곡 전체 수치 · AI 참고 피드백 · 반복 테이크 비교
+                  </span>
+                </span>
+                <ChevronDown
+                  className="details-chevron"
+                  size={18}
+                  strokeWidth={1.8}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+              </button>
 
-              <div className="insights-body">
-                <div hidden={insightTab !== "feedback"}>
-                  <FeedbackPanel sessionId={activeSession.id} result={result} />
+              <section
+                id="details-body"
+                className="insights-dock"
+                aria-label="상세 분석 도구"
+                hidden={!detailsOpen}
+              >
+                <div
+                  className="insights-tabbar"
+                  role="tablist"
+                  aria-label="상세 분석 탭"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={insightTab === "details"}
+                    className={`insights-tab ${
+                      insightTab === "details" ? "active" : ""
+                    }`}
+                    onClick={() => setInsightTab("details")}
+                  >
+                    상세 수치
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={insightTab === "feedback"}
+                    className={`insights-tab ${
+                      insightTab === "feedback" ? "active" : ""
+                    }`}
+                    onClick={() => setInsightTab("feedback")}
+                  >
+                    AI 참고 피드백
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={insightTab === "takes"}
+                    className={`insights-tab ${
+                      insightTab === "takes" ? "active" : ""
+                    }`}
+                    onClick={() => setInsightTab("takes")}
+                  >
+                    반복 테이크 비교
+                    <span className="insights-tab-badge">{sessions.length}</span>
+                  </button>
                 </div>
-                {insightTab === "practice" && (
-                  <PracticeGuidePanel
-                    result={result}
-                    selectedSection={selectedSection}
-                    onSelectSection={handleSelectSection}
-                  />
-                )}
-                {insightTab === "takes" && (
-                  <TakeComparisonPanel
-                    sessions={sessions}
-                    activeSessionId={activeSession.id}
-                    onSelectSession={handleSelectHistorySession}
-                  />
-                )}
-              </div>
-            </section>
+
+                <div className="insights-body">
+                  {insightTab === "details" && (
+                    <DetailStats
+                      result={result}
+                      selectedSection={selectedSection}
+                      onSelectSection={handleSelectSection}
+                    />
+                  )}
+                  <div hidden={insightTab !== "feedback"}>
+                    <FeedbackPanel sessionId={activeSession.id} result={result} />
+                  </div>
+                  {insightTab === "takes" && (
+                    <TakeComparisonPanel
+                      sessions={sessions}
+                      activeSessionId={activeSession.id}
+                      onSelectSession={handleSelectHistorySession}
+                    />
+                  )}
+                </div>
+              </section>
+            </div>
           </main>
 
           <footer className="app-footer">

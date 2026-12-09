@@ -202,6 +202,24 @@ export function getFlagLabel(flag: SectionFlag): string {
   }
 }
 
+/**
+ * Informational flags mark sections that were NOT evaluated (silence/break or
+ * arrangement difference). They must not count as "problem" sections (#2, #3).
+ */
+/** "5–8마디", or "16마디" when a group is a single bar (#8). */
+export function formatBarRange(barStart: number, barEnd: number): string {
+  return barStart === barEnd ? `${barStart}마디` : `${barStart}–${barEnd}마디`;
+}
+
+export function isInformationalFlag(flag: SectionFlag): boolean {
+  return flag === "no_onsets" || flag === "arrangement_diff";
+}
+
+/** True when a section has at least one real problem flag (timing / tempo / low_coverage). */
+export function hasProblemFlag(sec: SectionMetrics): boolean {
+  return sec.flags.some((flag) => !isInformationalFlag(flag));
+}
+
 export function getPerfBpm(
   bpmRef: number,
   tempoDevPct: number | null
@@ -385,7 +403,11 @@ export function describeSectionSummary(
 }
 
 /** Deterministic 1-2 sentence plain-language overview for non-statisticians (SPEC §9 compliant). */
-export function buildPlainOverview(result: AnalyzeResult): string {
+export function buildPlainOverview(
+  result: AnalyzeResult,
+  /** Section to name first; pass the top practice guide so every summary agrees (#10). */
+  preferredTop?: SectionMetrics | null
+): string {
   const { summary, meta, sections } = result;
   const thresholds = getThresholds(result);
   const lowCov = hasGlobalLowCoverage(result);
@@ -442,7 +464,11 @@ export function buildPlainOverview(result: AnalyzeResult): string {
     (s) => s.flags.includes("tempo") || s.flags.includes("timing")
   );
   if (flagged.length > 0) {
-    const top = [...flagged].sort((a, b) => {
+    const preferred =
+      preferredTop && flagged.some((s) => sectionKey(s) === sectionKey(preferredTop))
+        ? preferredTop
+        : null;
+    const top = preferred ?? [...flagged].sort((a, b) => {
       const scoreA =
         (a.flags.includes("timing") ? 2 : 0) +
         (a.flags.includes("tempo") ? 1 : 0) +
@@ -467,11 +493,11 @@ export function buildPlainOverview(result: AnalyzeResult): string {
           ? `${reasons[0]}가`
           : `${reasons[0]}이`;
     parts.push(
-      `기준을 벗어난 구간은 ${flagged.length}곳이며, 특히 ${top.bar_start}–${top.bar_end}마디에서 ${reasonPhrase} 관찰되었습니다.`
+      `기준을 벗어난 구간은 ${flagged.length}곳이며, 특히 ${formatBarRange(top.bar_start, top.bar_end)}에서 ${reasonPhrase} 관찰되었습니다.`
     );
   } else if (sections.length > 0 && !lowCov) {
     parts.push(
-      `모든 4마디 구간이 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 안에 머물렀습니다.`
+      `모든 구간이 기준 범위(±${thresholds.flagTempoPct}%, ±${thresholds.flagDeltaMs}ms) 안에 머물렀습니다.`
     );
   }
 

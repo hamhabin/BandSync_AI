@@ -5,7 +5,6 @@ import {
   formatClock,
   formatMs,
   formatPct,
-  formatSec,
   getDeltaDirectionWord,
   getPerfBpm,
   getTempoDirectionWord,
@@ -80,12 +79,8 @@ export function TimelineInspector({ result, scrubX }: TimelineInspectorProps) {
     return { bar, tempoPoint, nearbyEvent };
   }, [scrubX, result]);
 
-  const timeLabel =
-    scrubX !== null
-      ? refOrigin > 0
-        ? `${formatSec(scrubX)} (원본 ${formatClock(refOrigin + scrubX, true)})`
-        : formatSec(scrubX)
-      : "";
+  // #10: show the original-file clock (m:ss.s) instead of raw analysis seconds
+  const timeLabel = scrubX !== null ? formatClock(refOrigin + scrubX, true) : "";
 
   return (
     <div

@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import type { PlotlyHoverInfo } from "../components/PlotlyChart";
 import type { BarBoundary } from "../types/analyze";
-import { formatClock } from "./analysis";
+import { findBarAtTime, formatClock } from "./analysis";
+import type { XAxisUnit } from "./axisUnit";
 import type { ThemeMode } from "./theme";
 
 export interface ChartPalette {
@@ -29,6 +30,8 @@ export interface ChartPalette {
   redText: string;
   redFill: string;
   lowCovFill: string;
+  /** Sections excluded from evaluation (no_onsets / arrangement_diff). */
+  excludedFill: string;
   selectedFill: string;
   selectedLine: string;
   annoBg: string;
@@ -63,6 +66,7 @@ const DARK_CHART_PALETTE: ChartPalette = {
   redText: "#df6c6c",
   redFill: "rgba(223, 108, 108, 0.12)",
   lowCovFill: "rgba(126, 168, 162, 0.12)",
+  excludedFill: "rgba(140, 142, 148, 0.16)",
   selectedFill: "rgba(242, 241, 238, 0.1)",
   selectedLine: "rgba(242, 241, 238, 0.72)",
   annoBg: "rgba(18, 19, 22, 0.84)",
@@ -97,6 +101,7 @@ const LIGHT_CHART_PALETTE: ChartPalette = {
   redText: "#b91c1c",
   redFill: "rgba(239, 68, 68, 0.13)",
   lowCovFill: "rgba(147, 51, 234, 0.11)",
+  excludedFill: "rgba(113, 113, 122, 0.14)",
   selectedFill: "rgba(24, 24, 27, 0.08)",
   selectedLine: "rgba(24, 24, 27, 0.78)",
   annoBg: "rgba(255, 255, 255, 0.88)",
@@ -158,16 +163,42 @@ export interface AdaptiveBarAxis {
   step: number;
 }
 
+/** Small muted second line used under the primary tick label (opposite unit). */
+function subLabel(text: string, color: string): string {
+  return `<span style="font-size:10px;color:${color}">${text}</span>`;
+}
+
+/** Clock label in the original-file timeline (m:ss). */
+function clockAt(t: number, refOrigin: number, showTenths: boolean): string {
+  return formatClock(refOrigin + t, showTenths);
+}
+
+/**
+ * Hover/tooltip label that shows both units, e.g. "12마디 · 2:35" (Issue #7).
+ * `barText` may be a single bar ("12") or a range ("8–11").
+ */
+export function formatBarClockLabel(
+  barText: string | number | null,
+  t: number,
+  refOrigin: number,
+  showTenths = false
+): string {
+  const clock = clockAt(t, refOrigin, showTenths);
+  return barText === null || barText === "" ? clock : `${barText}마디 · ${clock}`;
+}
+
 /**
  * Build adaptive bar-based x-axis ticks and vertical guide lines.
  * - Step is chosen from currently visible bars so labels never crowd or disappear on long songs.
  * - Tick arrays are generated across ALL bars so left/right panning never leaves empty tick regions.
- * - Returns null when bars is empty so charts fall back safely to seconds axis.
+ * - Primary label is the bar number; the second (muted) line is the m:ss clock.
+ * - Returns null when bars is empty so charts fall back safely to the time axis.
  */
 export function buildAdaptiveBarAxis(
   bars: BarBoundary[],
   viewRange: [number, number],
-  refOrigin: number
+  refOrigin: number,
+  subColor = "#8c8e94"
 ): AdaptiveBarAxis | null {
   if (bars.length === 0) return null;
 
@@ -200,13 +231,9 @@ export function buildAdaptiveBarAxis(
 
     if (isTick) {
       tickvals.push(b.ref_start);
-      const secLabel =
-        refOrigin > 0
-          ? formatClock(refOrigin + b.ref_start, showTenths)
-          : b.ref_start >= 60
-            ? formatClock(b.ref_start, false)
-            : `${showTenths ? b.ref_start.toFixed(1) : Math.round(b.ref_start)}초`;
-      ticktext.push(`<b>${b.bar}마디</b><br>${secLabel}`);
+      ticktext.push(
+        `<b>${b.bar}마디</b><br>${subLabel(clockAt(b.ref_start, refOrigin, showTenths), subColor)}`
+      );
     }
 
     // Draw all bars when <= 32 visible; otherwise only draw stepped phrase lines to avoid clutter
@@ -216,4 +243,101 @@ export function buildAdaptiveBarAxis(
   }
 
   return { tickvals, ticktext, lineBars, step };
+}
+
+const TIME_TICK_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+const MAX_TIME_TICKS = 10;
+
+/**
+ * Build m:ss time-axis ticks (Issue #7 "시간" mode).
+ * Ticks sit on round clock values of the ORIGINAL file (refOrigin + t) and span the
+ * full timeline so panning never shows an empty axis. When bars exist, the muted
+ * second line shows the bar that contains each tick (e.g. "12마디").
+ */
+export function buildTimeAxis(
+  bars: BarBoundary[],
+  viewRange: [number, number],
+  fullBounds: [number, number],
+  refOrigin: number,
+  subColor = "#8c8e94"
+): { tickvals: number[]; ticktext: string[] } {
+  const viewSpan = Math.max(0.5, viewRange[1] - viewRange[0]);
+  const step =
+    TIME_TICK_STEPS.find((s) => viewSpan / s <= MAX_TIME_TICKS) ??
+    TIME_TICK_STEPS[TIME_TICK_STEPS.length - 1]!;
+  const showTenths = step < 1;
+
+  const tickvals: number[] = [];
+  const ticktext: string[] = [];
+  const absStart = refOrigin + fullBounds[0];
+  const absEnd = refOrigin + fullBounds[1];
+  const first = Math.ceil((absStart - 1e-6) / step) * step;
+
+  for (let k = 0, abs = first; abs <= absEnd + 1e-6 && k < 5000; k++, abs = first + k * step) {
+    const t = abs - refOrigin;
+    tickvals.push(t);
+    const bar = bars.length > 0 ? findBarAtTime(bars, t) : null;
+    const primary = `<b>${formatClock(abs, showTenths)}</b>`;
+    ticktext.push(bar ? `${primary}<br>${subLabel(`${bar.bar}마디`, subColor)}` : primary);
+  }
+
+  return { tickvals, ticktext };
+}
+
+export interface ChartXAxis {
+  /** Plotly xaxis props (without zeroline). */
+  axis: Record<string, unknown>;
+  /** Bar guide lines (drawn in both units so phrases stay visible). */
+  lineBars: Array<{ x: number; isPhrase: boolean }>;
+  /** Bottom margin that fits two-line tick labels + title. */
+  marginBottom: number;
+}
+
+/** Shared x-axis config for TempoChart / TimingChart in either unit (Issue #7). */
+export function buildChartXAxis(params: {
+  bars: BarBoundary[];
+  viewRange: [number, number];
+  fullBounds: [number, number];
+  refOrigin: number;
+  unit: XAxisUnit;
+  palette: ChartPalette;
+}): ChartXAxis {
+  const { bars, viewRange, fullBounds, refOrigin, unit, palette } = params;
+  const barAxis = buildAdaptiveBarAxis(bars, viewRange, refOrigin, palette.barLabel);
+  const originNote =
+    refOrigin >= 0.05 ? ` · 원본 ${formatClock(refOrigin, true)}부터` : "";
+  const tickfont = { size: 11, color: palette.barLabelStrong };
+
+  if (unit === "bar" && barAxis) {
+    return {
+      axis: {
+        tickmode: "array",
+        tickvals: barAxis.tickvals,
+        ticktext: barAxis.ticktext,
+        showgrid: false,
+        tickfont,
+        title: { text: `마디 (아래: 분:초${originNote})`, standoff: 10 },
+      },
+      lineBars: barAxis.lineBars,
+      marginBottom: 68,
+    };
+  }
+
+  const time = buildTimeAxis(bars, viewRange, fullBounds, refOrigin, palette.barLabel);
+  return {
+    axis: {
+      tickmode: "array",
+      tickvals: time.tickvals,
+      ticktext: time.ticktext,
+      showgrid: true,
+      gridcolor: palette.grid,
+      tickfont,
+      title: {
+        text: barAxis ? `시간 (분:초${originNote} · 아래: 마디)` : `시간 (분:초${originNote})`,
+        standoff: 10,
+      },
+    },
+    lineBars: barAxis?.lineBars ?? [],
+    marginBottom: barAxis ? 68 : 52,
+  };
 }

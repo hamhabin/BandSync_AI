@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hasProblemFlag } from "../lib/analysis";
 import { requestFeedback } from "../lib/api";
 import type { AnalyzeResult, FeedbackResponse } from "../types/analyze";
 
@@ -78,9 +79,7 @@ export function FeedbackPanel({ sessionId, result }: FeedbackPanelProps) {
     setIsLoading(false);
   };
 
-  const flaggedCount = result.sections.filter((s) =>
-    s.flags.some((f) => f !== "no_onsets" && f !== "arrangement_diff")
-  ).length;
+  const flaggedCount = result.sections.filter(hasProblemFlag).length;
 
   return (
     <section className="panel feedback-panel" aria-label="AI 합주 피드백">
