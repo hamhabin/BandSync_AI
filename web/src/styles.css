@@ -4292,6 +4292,7 @@ code:not(:where(.ss-stage *)) {
   border-radius: 10px;
   background: var(--surface-subtle);
   overflow: hidden;
+  flex-shrink: 0; /* keep full height inside the scrolling flex list */
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
