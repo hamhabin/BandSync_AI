@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { getThresholds, mergeIntervals } from "./analysis";
+import { getThresholds, hasProblemFlag, mergeIntervals } from "./analysis";
 import type {
   AnalyzeResult,
   BarBoundary,
@@ -225,8 +225,18 @@ export function groupSections(
     );
     if (own?.flags.includes("arrangement_diff")) return own;
 
+    // A group holding a whole engine window that has a problem and no exclusion is never called
+    // excluded: that would hide a real problem behind the excluded half of the group.
+    const hasCleanProblem = result.sections.some(
+      (sec) =>
+        sec.bar_start >= w.barStart &&
+        sec.bar_end <= w.barEnd &&
+        hasProblemFlag(sec) &&
+        !sec.flags.includes("arrangement_diff")
+    );
     const dur = Math.max(w.tEnd - w.tStart, 1e-6);
     const isExcluded =
+      !hasCleanProblem &&
       mostlyExcluded.reduce(
         (acc, r) => acc + overlapSec(w.tStart, w.tEnd, r.start, r.end),
         0

@@ -66,7 +66,7 @@ function describeFocus(guide: SectionPracticeGuide): string {
     case "timing_only":
       return `${bars}에서 박자가 흔들렸습니다`;
     case "low_coverage":
-      return `${bars}은 비교가 잘 되지 않아 녹음 상태 확인이 필요합니다`;
+      return `${bars}는 비교가 잘 되지 않아 녹음 상태 확인이 필요합니다`;
   }
 }
 
