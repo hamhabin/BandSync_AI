@@ -1,3 +1,14 @@
+> **이 저장소는** 3인 팀 Band-Aid의 프로젝트(2026.12 ~ 진행 중, 2026 하반기 AI·SW창의융합 경진대회 출품)를 복사한 것입니다. 팀 원본은 AnHyunJun-michael/BandSync_AI(비공개)입니다.
+
+## 내가 맡은 부분 (함하빈 · 결과 화면 UI/UX)
+
+- **그래프 가로축 전환** : 템포·타이밍 그래프를 마디/시간 기준으로 전환 ([842d1a2](https://github.com/hamhabin/BandSync_AI/commit/842d1a2))
+- **마디 묶어 보기** : 입력한 마디 수만큼 구간을 묶고, 입력값 검사와 저장 처리 ([cda8efa](https://github.com/hamhabin/BandSync_AI/commit/cda8efa))
+- **문제 구간 표시 정리** : 분석할 수 없는 구간은 중립색으로 표시하고 문제 개수에서 제외, 편곡 차이·페이드아웃 안내 추가 ([c5b6518](https://github.com/hamhabin/BandSync_AI/commit/c5b6518))
+- **결과 화면 재구성** : 결론 → 곡 지도 → 문제 카드 → 상세 순서로 변경 ([ac45cb0](https://github.com/hamhabin/BandSync_AI/commit/ac45cb0))
+
+---
+
 <div align="center">
 
 <!-- Album Cover Style Header -->
